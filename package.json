@@ -1,10 +1,10 @@
 {
-  "name": "@embra/template",
-  "version": "0.1.0",
-  "description": "Collection of common utilities.",
+  "name": "@embra/stage",
+  "version": "0.1.0-rc.0",
+  "description": "Isolated component workbench for developing and verifying UI, built for AI agents.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/embrajs/template.git"
+    "url": "git+https://github.com/embrajs/stage.git"
   },
   "type": "module",
   "exports": {
@@ -35,9 +35,7 @@
     "check": "npm run lint:fix && npm run ts-check && npm run test:coverage && npm run build",
     "release": "commit-and-tag-version"
   },
-  "keywords": [
-    "template"
-  ],
+  "keywords": [],
   "maintainers": [
     {
       "name": "CRIMX",
