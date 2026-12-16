@@ -2,3 +2,4 @@
 - **Development Mode (`__DEV__`)**: Guard dev-only checks with `if (__DEV__) { ... }` (pruned in production builds). In tests, `__DEV__` defaults to `true`; call `setDevMode(false)` from `../test/setup` to cover production branches (auto-resets after each test).
 - **Pure ESM**: Entry points use conditional `exports` (`types`, `development`, `default`).
 - **Property mangling**: Single-trailing-underscore properties (e.g. `value_`) are mangled via `mangle-cache.json`. On changes to `mangle-cache.json`, name exported properties `_<a-zA-Z>` matching the original name where possible (e.g. `value_` -> `_v`).
+- **Embra Dependencies**: Read `node_modules/@embra/dom/llms.txt`, `node_modules/@embra/reactivity/llms.txt`, and `node_modules/@embra/disposable/llms.txt` before writing or refactoring code that uses them.
