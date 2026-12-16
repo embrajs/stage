@@ -53,6 +53,16 @@ export const SHELL_STYLES = `
   flex-shrink: 0;
 }
 
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.brand-mark svg,
 .brand svg {
   width: 18px;
   height: 18px;

@@ -10,13 +10,13 @@ import {
   el,
   listen,
   mount,
-  svg,
   trackPointerDrag,
   type ViewScope,
   view,
   when,
 } from "@embra/dom";
 import { computed, type Readable, withSetter, writable } from "@embra/reactivity";
+import logoSvg from "../assets/logo.svg?raw";
 import { type CanvasHostHandle, registerHostBridgeChannel } from "./bridge";
 import { discoverStages, runCheck } from "./check";
 import { diffNonDefaultControls, resolveControlValues } from "./controls";
@@ -492,14 +492,8 @@ export function runShellMode(
       s.use(bindAttr(root, "data-inspector", s.use(computed(() => (inspectorOpen$.get() ? "open" : "closed")))));
 
       // Brand header with @embra/stage SVG mark
-      const brandMark = svg(
-        "svg",
-        { viewBox: "0 0 100 100", "aria-hidden": "true" },
-        svg("path", {
-          fill: "#FB4A1B",
-          d: "M12.01 67.9H87.99A42 42 0 0 1 12.01 67.9ZM23.09 17.75A42 42 0 0 1 31.35 12.37L68.5 59.5H36.5ZM9.09 59.5A42 42 0 0 1 16.49 24.68L27.68 59.5ZM39.62 9.3A42 42 0 0 1 90.91 59.5H79.2Z",
-        }),
-      );
+      const brandMark = el("span", { className: "brand-mark", attrs: { "aria-hidden": "true" } });
+      brandMark.innerHTML = logoSvg;
       const brand = el("div", { className: "brand" }, brandMark, el("span", "@embra/stage"));
 
       const sidebarTree = el(

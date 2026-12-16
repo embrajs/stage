@@ -1,10 +1,24 @@
 import assert from "node:assert/strict";
 import { readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pruneBranchesPlugin } from "@embra/esbuild-plugin-prune-branches";
 import { build as buildDts } from "@hyrious/dts";
-import { build } from "esbuild";
+import { build, type Plugin } from "esbuild";
+
+const rawSvgPlugin: Plugin = {
+  name: "raw-svg",
+  setup(b) {
+    b.onResolve({ filter: /\.svg\?raw$/ }, (args) => ({
+      path: resolve(dirname(args.importer), args.path.slice(0, -4)),
+      namespace: "raw-svg",
+    }));
+    b.onLoad({ filter: /.*/, namespace: "raw-svg" }, async (args) => ({
+      contents: await readFile(args.path, "utf8"),
+      loader: "text",
+    }));
+  },
+};
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const outdir = join(root, "dist");
@@ -40,7 +54,7 @@ for (const [extension, isDev] of [
     mangleProps: /[^_]_$/,
     mangleQuoted: true,
     mangleCache,
-    plugins: [pruneBranchesPlugin({ __DEV__: isDev })],
+    plugins: [rawSvgPlugin, pruneBranchesPlugin({ __DEV__: isDev })],
     logLevel: "info",
   });
 
