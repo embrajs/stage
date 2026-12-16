@@ -15,10 +15,11 @@ Isolated component workbench for developing and verifying UI, built for AI agent
 
 ## Features
 
-- **Zero CLI, pure browser ESM**: Plugs directly into your existing bundler (such as Vite) with a single entry point and `"sideEffects": false`.
-- **Isolated Shell & Canvas**: Shell UI renders inside a `ShadowRoot` with inline styles and zero user module execution; scenes mount inside an isolated same-origin iframe or standalone `?canvas=1` viewport.
-- **First-class `@embra/dom` & React support**: Fine-grained `Writable` control signals for `@embra/dom`, batched `args` + controlled writeback for React (`@embra/stage/react`), and `createDefineStage(renderer)` for custom frameworks.
-- **Built-in agent verification**: Run `?check=1` or `window.__EMBRA_STAGE__` to capture runtime errors, unhandled rejections, `ResizeObserver` first-layout behavior, and `@embra/disposable` scope leaks across dev and production builds.
+- **Agent-first verification loop**: Agents can mount, exercise, and tear down components in a real browser to verify runtime behavior and catch resource leaks.
+- **Effortless human-to-agent handoff**: Review UI visually, tweak state or viewport live, and pass the exact repro context back to an agent in one click.
+- **True style and viewport isolation**: Workbench chrome never bleeds into your components, and scenes render in real document viewports so media queries and unstyled checks stay accurate.
+- **Framework-agnostic by design**: Works with `@embra/dom`, React, or custom renderers side by side in the same workbench.
+- **Fits your existing dev setup**: Mounts in any plain HTML page to reuse your own dev server, CSS pipeline, and HMR with no second build system.
 
 ## Install
 
