@@ -109,3 +109,7 @@ dist
 .DS_Store
 
 docs
+
+llms.txt
+
+dist-stage

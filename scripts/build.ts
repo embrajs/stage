@@ -10,6 +10,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const outdir = join(root, "dist");
 const entryPoints = {
   index: join(root, "src/index.ts"),
+  react: join(root, "src/react/index.ts"),
 };
 const { name: packageName } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 const cachePath = join(root, "mangle-cache.json");
@@ -57,7 +58,15 @@ await buildDts({
 
 const prodBundle = await readFile(join(outdir, "index.mjs"), "utf8");
 const devBundle = await readFile(join(outdir, "index.dev.mjs"), "utf8");
+const reactProdBundle = await readFile(join(outdir, "react.mjs"), "utf8");
+const reactDevBundle = await readFile(join(outdir, "react.dev.mjs"), "utf8");
 assert(!/process\.env|__DEV__/.test(prodBundle), "Dev token leaked into index.mjs");
 assert(!/process\.env|__DEV__/.test(devBundle), "Unresolved env token leaked into index.dev.mjs");
+assert(!/process\.env|__DEV__/.test(reactProdBundle), "Dev token leaked into react.mjs");
+assert(!/process\.env|__DEV__/.test(reactDevBundle), "Unresolved env token leaked into react.dev.mjs");
+assert(
+  reactProdBundle.includes('"@embra/stage"') && reactProdBundle.includes('"react"'),
+  "react.mjs must externally import @embra/stage and react",
+);
 
 await writeFile(cachePath, `${JSON.stringify(mangleCache, null, 2)}\n`);

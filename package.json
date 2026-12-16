@@ -12,6 +12,11 @@
       "types": "./dist/index.d.mts",
       "development": "./dist/index.dev.mjs",
       "default": "./dist/index.mjs"
+    },
+    "./react": {
+      "types": "./dist/react.d.mts",
+      "development": "./dist/react.dev.mjs",
+      "default": "./dist/react.mjs"
     }
   },
   "sideEffects": false,
@@ -30,9 +35,13 @@
     "test": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:ci": "vitest run --coverage --coverage.reportsDirectory='./docs/coverage'",
+    "test:browser": "npm run build && node scripts/test-browser.ts",
     "build": "node scripts/build.ts",
     "build:min": "MINIFY=true node scripts/build.ts && echo '' && gzip-size dist/index.mjs",
     "check": "npm run lint:fix && npm run ts-check && npm run test:coverage && npm run build",
+    "stage": "vite --open /stage.html",
+    "stage:build": "npm run build && vite build",
+    "stage:preview": "vite preview --open /stage.html",
     "release": "commit-and-tag-version"
   },
   "keywords": [],
@@ -44,17 +53,49 @@
     }
   ],
   "license": "MIT",
+  "dependencies": {
+    "@embra/disposable": "^0.1.7",
+    "@embra/dom": "^0.2.0-rc.1",
+    "@embra/reactivity": "^1.0.0-rc.5"
+  },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
     "@embra/esbuild-plugin-prune-branches": "^0.1.0",
     "@hyrious/dts": "^0.3.9",
     "@types/node": "^26.6.11",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.1.2",
     "@wopjs/gzip-size": "^0.1.5",
     "commit-and-tag-version": "^13.5.0",
     "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1",
+    "playwright": "^1.59.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typedoc": "^0.28.20",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vite": "^8.0.0",
     "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@types/react": ">=18.0.0",
+    "@types/react-dom": ">=18.0.0",
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    },
+    "@types/react-dom": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
   }
 }

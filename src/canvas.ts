@@ -1,0 +1,499 @@
+import { createLeakTracker, type LeakTracker, type ScopeSnapshot } from "@embra/disposable/debug";
+import {
+  type CanvasHostHandle,
+  type DiscoveredStageMeta,
+  type DiscoveryPayload,
+  type HostBridgeChannel,
+  probeParentHostBridge,
+} from "./bridge";
+import { type ControlSignalBag, createControlSignals, getDefaultControlValues, resolveControlValues } from "./controls";
+import { validateStageModule } from "./define";
+import {
+  cloneLeakSnapshots,
+  createErrorCollector,
+  probeLeakTracking,
+  settle,
+  toStageError,
+  yieldMacrotask,
+} from "./diagnostics";
+import type {
+  CheckOptions,
+  CheckReport,
+  CreateStageOptions,
+  LeakTrackingStatus,
+  NormalizedScene,
+  RendererSession,
+  StageDefinition,
+  StageEnv,
+  StageError,
+  StageGlobalApi,
+  StageLayout,
+  StageListResult,
+  StageStatus,
+} from "./types";
+import {
+  matchStageFilter,
+  type NormalizedStageCatalog,
+  type NormalizedStageEntry,
+  type ParsedStageUrl,
+  parseControlsFromUrl,
+} from "./url";
+
+export interface CanvasRunDeps {
+  readonly list: () => Promise<StageListResult>;
+  readonly check: (options?: CheckOptions) => Promise<CheckReport>;
+}
+
+function applyLayoutStyles(container: HTMLElement, layout: StageLayout, doc: Document): void {
+  if (doc.body) {
+    doc.body.style.margin = "0";
+  }
+  container.style.boxSizing = "border-box";
+  container.style.minHeight = "100vh";
+  if (layout === "fullscreen") {
+    container.style.padding = "0";
+    container.style.width = "100%";
+    container.style.display = "block";
+    container.style.alignItems = "";
+    container.style.justifyContent = "";
+  } else if (layout === "centered") {
+    container.style.padding = "16px";
+    container.style.width = "100%";
+    container.style.display = "flex";
+    container.style.alignItems = "center";
+    container.style.justifyContent = "center";
+  } else {
+    container.style.padding = "16px";
+    container.style.width = "100%";
+    container.style.display = "block";
+    container.style.alignItems = "";
+    container.style.justifyContent = "";
+  }
+}
+
+export async function runDiscoveryInCanvas(
+  catalog: NormalizedStageCatalog,
+  parsed: ParsedStageUrl,
+  currentWindow: Window,
+): Promise<void> {
+  const probe = probeParentHostBridge(parsed.frame, currentWindow);
+  if (!probe.ok) {
+    throw new Error(probe.reason);
+  }
+
+  const stages: DiscoveredStageMeta[] = [];
+  const fileErrors: DiscoveryPayload["fileErrors"][number][] = [];
+
+  for (const entry of catalog.entries) {
+    if (!matchStageFilter(entry.id, parsed.stage)) continue;
+    try {
+      const mod = await entry.loader();
+      const validated = validateStageModule(mod, entry.file);
+      if (!validated.ok) {
+        fileErrors.push({
+          file: entry.file,
+          status: "invalid-definition",
+          message: validated.errors.map((e) => e.message).join("; "),
+        });
+        continue;
+      }
+      const def = validated.stage;
+      const layout: StageLayout = def.layout ?? "padded";
+      const scenes = Object.keys(def.scenes).map((name) => {
+        const sc = def.scenes[name];
+        return {
+          name,
+          ...(sc.layout ? { layout: sc.layout } : {}),
+          controls: sc.controls,
+        };
+      });
+      stages.push({
+        id: entry.id,
+        file: entry.file,
+        title: def.title ?? entry.id,
+        layout,
+        scenes,
+      });
+    } catch (error) {
+      const stageErr = toStageError("load", error);
+      fileErrors.push({
+        file: entry.file,
+        status: "load-error",
+        message: stageErr.message,
+        ...(stageErr.stack ? { stack: stageErr.stack } : {}),
+      });
+    }
+  }
+
+  probe.channel.onDiscoverResult?.({ stages, fileErrors });
+}
+
+function renderCanvasError(container: HTMLElement, message: string, doc: Document): void {
+  const pre = doc.createElement("pre");
+  pre.setAttribute("data-stage-error", "true");
+  pre.style.margin = "16px";
+  pre.style.padding = "12px 14px";
+  pre.style.borderRadius = "6px";
+  pre.style.background = "#2a1210";
+  pre.style.color = "#ffd5cc";
+  pre.style.border = "1px solid #fb4a1b";
+  pre.style.fontFamily = "ui-monospace, SFMono-Regular, Menlo, monospace";
+  pre.style.fontSize = "12px";
+  pre.style.whiteSpace = "pre-wrap";
+  pre.textContent = message;
+  container.textContent = "";
+  container.appendChild(pre);
+}
+
+export async function runCanvasMode(
+  options: CreateStageOptions,
+  catalog: NormalizedStageCatalog,
+  parsed: ParsedStageUrl,
+  deps: CanvasRunDeps,
+  currentWindow: Window,
+): Promise<StageGlobalApi> {
+  if (parsed.discover) {
+    await runDiscoveryInCanvas(catalog, parsed, currentWindow);
+    const noopApi: StageGlobalApi = {
+      list: deps.list,
+      status: async () => ({
+        stage: parsed.stage,
+        scene: null,
+        env: parsed.env,
+        viewport: { width: currentWindow.innerWidth, height: currentWindow.innerHeight },
+        mounted: false,
+        controls: {},
+        errors: [],
+        leakTracking: null,
+        leakCount: null,
+        leaks: null,
+      }),
+      set: async () => noopApi.status(),
+      mount: async () => noopApi.status(),
+      unmount: async () => noopApi.status(),
+      check: deps.check,
+    };
+    currentWindow.__EMBRA_STAGE__ = noopApi;
+    return noopApi;
+  }
+
+  const doc = currentWindow.document;
+  const preMountErrors: StageError[] = [];
+  let bridgeChannel: HostBridgeChannel | null = null;
+
+  if (parsed.embedded) {
+    const probe = probeParentHostBridge(parsed.frame, currentWindow);
+    if (!probe.ok) {
+      preMountErrors.push({ source: "bridge", message: probe.reason });
+      if (options.target) {
+        renderCanvasError(options.target, probe.reason, doc);
+      }
+    } else {
+      bridgeChannel = probe.channel;
+    }
+  }
+
+  let notifyStatus: (() => void) | undefined;
+  const errorCollector = createErrorCollector(currentWindow, () => {
+    notifyStatus?.();
+  });
+
+  // Resolve and load environment
+  let resolvedEnvId: string | null = null;
+  if (preMountErrors.length === 0) {
+    const envs = options.envs ?? [];
+    let selectedEnv: StageEnv | undefined;
+    if (parsed.env !== null) {
+      selectedEnv = envs.find((e) => e.id === parsed.env);
+      if (!selectedEnv) {
+        preMountErrors.push({
+          source: "load",
+          message: `Unknown environment "${parsed.env}".`,
+        });
+      } else {
+        resolvedEnvId = selectedEnv.id;
+      }
+    } else if (envs.length > 0) {
+      selectedEnv = envs[0];
+      resolvedEnvId = selectedEnv.id;
+    }
+
+    if (selectedEnv) {
+      if (selectedEnv.attrs) {
+        for (const [attr, value] of Object.entries(selectedEnv.attrs)) {
+          doc.documentElement.setAttribute(attr, value);
+        }
+      }
+      if (selectedEnv.load) {
+        try {
+          await selectedEnv.load();
+        } catch (error) {
+          preMountErrors.push(toStageError("load", error));
+        }
+      }
+    }
+  }
+
+  // Resolve and load stage module
+  let stageEntry: NormalizedStageEntry | null = null;
+  let stageDef: StageDefinition | null = null;
+  let activeScene: NormalizedScene | null = null;
+
+  if (preMountErrors.length === 0) {
+    if (parsed.stage !== null) {
+      const dup = catalog.duplicates.find((d) => d.id === parsed.stage);
+      if (dup) {
+        preMountErrors.push({
+          source: "load",
+          message: `Duplicate stage ID "${dup.id}" from: ${dup.files.join(", ")}`,
+        });
+      } else {
+        stageEntry = catalog.byId.get(parsed.stage) ?? null;
+        if (!stageEntry) {
+          preMountErrors.push({
+            source: "load",
+            message: `Stage "${parsed.stage}" not found.`,
+          });
+        }
+      }
+    } else if (catalog.entries.length > 0) {
+      stageEntry = catalog.entries[0];
+    } else {
+      preMountErrors.push({
+        source: "load",
+        message: "No stages available.",
+      });
+    }
+  }
+
+  if (stageEntry && preMountErrors.length === 0) {
+    try {
+      const mod = await stageEntry.loader();
+      const validated = validateStageModule(mod, stageEntry.file);
+      if (!validated.ok) {
+        preMountErrors.push(...validated.errors);
+      } else {
+        stageDef = validated.stage;
+        const sceneNames = Object.keys(stageDef.scenes);
+        if (parsed.scene !== null) {
+          activeScene = Object.hasOwn(stageDef.scenes, parsed.scene) ? stageDef.scenes[parsed.scene] : null;
+          if (!activeScene) {
+            preMountErrors.push({
+              source: "load",
+              message: `Scene "${parsed.scene}" not found in stage "${stageEntry.id}".`,
+            });
+          }
+        } else {
+          activeScene = stageDef.scenes[sceneNames[0]];
+        }
+      }
+    } catch (error) {
+      preMountErrors.push(toStageError("load", error));
+    }
+  }
+
+  const container = options.target;
+  if (!container) {
+    preMountErrors.push({ source: "load", message: "Missing target container element." });
+  }
+
+  let mounted = false;
+  let session: RendererSession | null = null;
+  let controlBag: ControlSignalBag | null = null;
+  let activeTracker: LeakTracker | null = null;
+  let leakTracking: LeakTrackingStatus | null = null;
+  let leakCount: number | null = null;
+  let leaks: ScopeSnapshot[] | null = null;
+  let controlValues: Record<string, unknown> = activeScene ? getDefaultControlValues(activeScene.controls) : {};
+
+  const getStatus = (): StageStatus => ({
+    stage: stageEntry?.id ?? parsed.stage,
+    scene: activeScene?.name ?? parsed.scene,
+    env: resolvedEnvId,
+    viewport: {
+      width: Math.round(currentWindow.innerWidth),
+      height: Math.round(currentWindow.innerHeight),
+    },
+    mounted,
+    controls: { ...controlValues },
+    errors: [...preMountErrors, ...errorCollector.getErrors()],
+    leakTracking,
+    leakCount,
+    leaks,
+  });
+
+  notifyStatus = () => {
+    bridgeChannel?.onStatusChange?.(getStatus());
+  };
+
+  const unmount = async (): Promise<StageStatus> => {
+    if (!mounted && !session && !activeTracker && !controlBag) {
+      return getStatus();
+    }
+    try {
+      if (session) {
+        await session.dispose();
+        await session.flush?.();
+      }
+      await yieldMacrotask();
+    } catch (error) {
+      preMountErrors.push(toStageError("error", error));
+    } finally {
+      if (activeTracker) {
+        const rawLeaks = activeTracker.leaks();
+        leakCount = activeTracker.size;
+        leaks = cloneLeakSnapshots(rawLeaks);
+        activeTracker.stop();
+        activeTracker = null;
+      }
+      session = null;
+      controlBag?.dispose();
+      controlBag = null;
+      mounted = false;
+      (container as HTMLElement).textContent = "";
+      notifyStatus?.();
+    }
+    return getStatus();
+  };
+
+  const mount = async (): Promise<StageStatus> => {
+    if (mounted || session || activeTracker) {
+      await unmount();
+    }
+    if (!stageDef || !activeScene || !container || preMountErrors.length > 0) {
+      if (preMountErrors.length > 0 && container && !parsed.embedded) {
+        renderCanvasError(container, preMountErrors.map((e) => e.message).join("\n"), doc);
+      }
+      notifyStatus?.();
+      return getStatus();
+    }
+
+    const layout: StageLayout = activeScene.layout ?? stageDef.layout ?? "padded";
+    applyLayoutStyles(container, layout, doc);
+    errorCollector.clear();
+
+    const nextTracking = probeLeakTracking(stageDef.renderer.capabilities);
+    leakTracking = nextTracking;
+    leakCount = null;
+    leaks = null;
+
+    controlBag = createControlSignals(activeScene.controls, controlValues, (key, value) => {
+      controlValues[key] = value;
+      bridgeChannel?.onControlsFromComponent?.({ [key]: value });
+      notifyStatus?.();
+    });
+
+    activeTracker = nextTracking === "active" ? createLeakTracker() : null;
+    let mountError: unknown = null;
+    try {
+      session = stageDef.renderer.mount(container, activeScene.render, {
+        controls: controlBag.controls,
+      });
+      mounted = true;
+      notifyStatus?.();
+      await settle(() => session?.flush?.());
+    } catch (error) {
+      mountError = error;
+      preMountErrors.push(toStageError("error", error));
+      mounted = false;
+    }
+
+    if (mountError !== null) {
+      await unmount();
+    } else {
+      notifyStatus?.();
+    }
+    return getStatus();
+  };
+
+  const set = async (patch: Record<string, unknown> | null): Promise<StageStatus> => {
+    if (!activeScene) {
+      return getStatus();
+    }
+    if (patch === null) {
+      controlValues = getDefaultControlValues(activeScene.controls);
+    } else {
+      controlValues = resolveControlValues(activeScene.controls, {
+        ...controlValues,
+        ...patch,
+      });
+    }
+    if (controlBag) {
+      controlBag.setFromHost(controlValues);
+      await settle(() => session?.flush?.());
+    }
+    notifyStatus?.();
+    return getStatus();
+  };
+
+  const hostHandle: CanvasHostHandle = {
+    setControls: set,
+    mount,
+    unmount,
+    status: async () => getStatus(),
+  };
+
+  if (bridgeChannel && currentWindow.addEventListener) {
+    currentWindow.addEventListener("resize", () => notifyStatus?.());
+  }
+
+  let shouldAutoMount = true;
+  if (bridgeChannel) {
+    try {
+      const schemaPayload =
+        stageDef && stageEntry
+          ? {
+              title: stageDef.title ?? stageEntry.id,
+              layout: (stageDef.layout ?? "padded") as StageLayout,
+              scenes: Object.keys(stageDef.scenes).map((name) => ({
+                name,
+                ...(stageDef.scenes[name].layout ? { layout: stageDef.scenes[name].layout } : {}),
+                controls: stageDef.scenes[name].controls,
+              })),
+              activeScene: activeScene ? activeScene.name : null,
+              controls: activeScene ? activeScene.controls : {},
+            }
+          : {
+              title: parsed.stage ?? "Error",
+              layout: "padded" as StageLayout,
+              scenes: [],
+              activeScene: null,
+              controls: {},
+            };
+
+      const resolved = await bridgeChannel.onCanvasReady?.(schemaPayload, hostHandle);
+      if (resolved?.__deferMount === true) {
+        shouldAutoMount = false;
+      }
+      if (activeScene && resolved) {
+        controlValues = resolveControlValues(activeScene.controls, resolved);
+      }
+    } catch (error) {
+      preMountErrors.push(toStageError("bridge", error));
+    }
+  } else if (activeScene) {
+    const urlOverrides = parseControlsFromUrl(activeScene.controls, parsed.controlsRaw);
+    controlValues = resolveControlValues(activeScene.controls, urlOverrides);
+  }
+
+  const api: StageGlobalApi = {
+    list: deps.list,
+    status: async () => getStatus(),
+    set,
+    mount,
+    unmount,
+    check: deps.check,
+  };
+  currentWindow.__EMBRA_STAGE__ = api;
+
+  if (shouldAutoMount && preMountErrors.length === 0 && stageDef && activeScene) {
+    await mount();
+  } else if (preMountErrors.length > 0) {
+    if (container && !parsed.embedded) {
+      renderCanvasError(container, preMountErrors.map((e) => e.message).join("\n"), doc);
+    }
+    notifyStatus?.();
+  }
+
+  return api;
+}
