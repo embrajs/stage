@@ -125,6 +125,82 @@ function createBrandElement(brand?: StageBrandConfig): HTMLElement {
   return el("div", { className: "brand" }, ...children);
 }
 
+interface SearchResultItem {
+  readonly key: string;
+  readonly kind: "stage" | "scene";
+  readonly stageId: string;
+  readonly sceneName: string | null;
+  readonly label: string;
+  readonly path: string;
+  readonly rank: number;
+}
+
+function buildSearchResults(
+  entries: readonly NormalizedStageEntry[],
+  metaMap: ReadonlyMap<string, StageMetaState>,
+  query: string,
+): readonly SearchResultItem[] {
+  const results: SearchResultItem[] = [];
+  for (const entry of entries) {
+    const meta = metaMap.get(entry.id);
+    const rawTitle = meta?.title || entry.id;
+    const segments = rawTitle.split("/").filter(Boolean);
+    const stageLabel = segments[segments.length - 1];
+    const folderPath = segments.slice(0, -1).join(" / ");
+    const fullStagePath = segments.join(" / ");
+
+    const labelIdx = stageLabel.toLowerCase().indexOf(query);
+    if (labelIdx !== -1 || rawTitle.toLowerCase().includes(query) || entry.id.toLowerCase().includes(query)) {
+      results.push({
+        key: entry.id,
+        kind: "stage",
+        stageId: entry.id,
+        sceneName: null,
+        label: stageLabel,
+        path: folderPath || entry.id,
+        rank: labelIdx === 0 ? 0 : labelIdx > 0 ? 1 : 2,
+      });
+    }
+
+    const scenes = meta?.scenes ?? [];
+    for (const scene of scenes) {
+      const sceneIdx = scene.toLowerCase().indexOf(query);
+      if (sceneIdx !== -1) {
+        results.push({
+          key: `${entry.id}/${scene}`,
+          kind: "scene",
+          stageId: entry.id,
+          sceneName: scene,
+          label: scene,
+          path: fullStagePath,
+          rank: sceneIdx === 0 ? 0 : 1,
+        });
+      }
+    }
+  }
+  results.sort((a, b) => a.rank - b.rank);
+  return results;
+}
+
+function renderHighlightedText(container: HTMLElement, text: string, query: string): void {
+  container.textContent = "";
+  const lower = text.toLowerCase();
+  const len = query.length;
+  let pos = 0;
+  let idx = lower.indexOf(query, pos);
+  while (idx !== -1) {
+    if (idx > pos) {
+      container.append(text.slice(pos, idx));
+    }
+    container.append(el("mark", { className: "search-mark" }, text.slice(idx, idx + len)));
+    pos = idx + len;
+    idx = lower.indexOf(query, pos);
+  }
+  if (pos < text.length) {
+    container.append(text.slice(pos));
+  }
+}
+
 export function Sidebar(props: SidebarProps): View<HTMLElement> {
   return view((s) => {
     const initialActive = props.activeStageId$.peek();
@@ -147,23 +223,18 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
     creditMark.innerHTML = logoSvg;
     const settingsOpen$ = s.use(writable(false));
 
-    const filteredEntries$ = computed(() => {
-      const query = props.filterQuery$.get().trim().toLowerCase();
-      if (!query) return props.entries;
-      const metaMap = props.metaMap$.get();
-      return props.entries.filter((entry) => {
-        if (entry.id.toLowerCase().includes(query)) return true;
-        const meta = metaMap.get(entry.id);
-        if (!meta) return false;
-        if (meta.title.toLowerCase().includes(query)) return true;
-        return meta.scenes.some((scene) => scene.toLowerCase().includes(query));
-      });
-    });
+    const normalizedQuery$ = derived(props.filterQuery$, (q) => q.trim().toLowerCase());
+    const isFiltering$ = derived(normalizedQuery$, (q) => q.length > 0);
+    const hideClearBtn$ = derived(props.filterQuery$, (q) => q.length === 0);
 
-    const tree$ = derived([filteredEntries$, props.metaMap$], buildFolderTree);
+    const tree$ = derived(props.metaMap$, (metaMap) => buildFolderTree(props.entries, metaMap));
     const rootStages$ = derived(tree$, (t) => t.rootStages);
     const folders$ = derived(tree$, (t) => t.folders);
-    const hasMatches$ = derived(filteredEntries$, (entries) => entries.length > 0);
+
+    const searchResults$ = derived([normalizedQuery$, props.metaMap$], (query, metaMap) =>
+      query ? buildSearchResults(props.entries, metaMap, query) : [],
+    );
+    const hasSearchResults$ = derived(searchResults$, (items) => items.length > 0);
 
     const renderStageNode = (item$: Readable<TreeStageItem>) =>
       view((ns) => {
@@ -285,6 +356,55 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
       );
     };
 
+    const renderSearchResult = (rs: ViewScope, item$: Readable<SearchResultItem>) => {
+      const initial = item$.peek();
+      const label$ = derived(item$, (item) => item.label);
+      const path$ = derived(item$, (item) => item.path);
+      const labelQuery$ = derived([label$, normalizedQuery$], (text, query) => ({ text, query }));
+      const pathQuery$ = derived([path$, normalizedQuery$], (text, query) => ({ text, query }));
+      const isActive$ = computed(() => {
+        const cur = item$.get();
+        if (props.activeStageId$.get() !== cur.stageId) return false;
+        return cur.kind === "stage" || props.activeSceneName$.get() === cur.sceneName;
+      });
+      const iconClass = initial.kind === "scene" ? "i-lucide-bookmark" : "i-lucide-box";
+
+      return rs.h(
+        "button",
+        {
+          type: "button",
+          className: "search-result-btn",
+          attrs: {
+            "data-kind": initial.kind,
+            "data-active": derived(isActive$, (v) => (v ? "true" : "false")),
+          },
+          on: {
+            click: () => {
+              const cur = item$.peek();
+              props.onSelectStage(cur.stageId, cur.sceneName);
+            },
+          },
+        },
+        el("span", { className: `search-result-icon st-icon ${iconClass}`, attrs: { "aria-hidden": "true" } }),
+        rs.h(
+          "span",
+          { className: "search-result-body" },
+          rs.h("span", {
+            className: "search-result-label",
+            setup: (node, owner) => {
+              owner.use(labelQuery$.subscribe(({ text, query }) => renderHighlightedText(node, text, query)));
+            },
+          }),
+          rs.h("span", {
+            className: "search-result-path",
+            setup: (node, owner) => {
+              owner.use(pathQuery$.subscribe(({ text, query }) => renderHighlightedText(node, text, query)));
+            },
+          }),
+        ),
+      );
+    };
+
     const settingsMenu = s.h(
       "div",
       {
@@ -373,6 +493,22 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
       settingsMenu,
     );
 
+    const filterInput = s.h("input", {
+      type: "search",
+      className: "filter-input",
+      placeholder: "Filter stages...",
+      attrs: { "aria-label": "Filter stages" },
+      on: {
+        keydown: (e) => {
+          if (e.key === "Escape" && props.filterQuery$.peek()) {
+            e.preventDefault();
+            props.filterQuery$.set("");
+          }
+        },
+      },
+      setup: (node, owner) => owner.use(bindValue(node, props.filterQuery$)),
+    });
+
     return s.h(
       "aside",
       { className: "sidebar" },
@@ -385,33 +521,53 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
           { className: "search-icon" },
           el("span", { className: "st-icon i-lucide-search", attrs: { "aria-hidden": "true" } }),
         ),
-        s.h("input", {
-          type: "search",
-          className: "filter-input",
-          placeholder: "Filter stages...",
-          attrs: { "aria-label": "Filter stages" },
-          setup: (node, owner) => owner.use(bindValue(node, props.filterQuery$)),
-        }),
+        filterInput,
+        s.h(
+          "button",
+          {
+            type: "button",
+            className: "search-clear",
+            hidden: hideClearBtn$,
+            attrs: { "aria-label": "Clear filter", title: "Clear filter" },
+            on: {
+              click: () => {
+                props.filterQuery$.set("");
+                filterInput.focus();
+              },
+            },
+          },
+          el("span", { className: "st-icon i-lucide-x", attrs: { "aria-hidden": "true" } }),
+        ),
       ),
       s.h(
         "nav",
         { className: "tree" },
         s.h(
-          when(
-            hasMatches$,
-            (ws) =>
-              ws.h(
-                "div",
-                ws.h(
-                  each(
-                    rootStages$,
-                    (item) => item.entry.id,
-                    (rs, item$) => rs.h(renderStageNode(item$)),
+          "div",
+          { className: "tree-list", hidden: isFiltering$ },
+          s.h(
+            each(
+              rootStages$,
+              (item) => item.entry.id,
+              (rs, item$) => rs.h(renderStageNode(item$)),
+            ),
+          ),
+          s.h(each(folders$, (folder) => folder.key, renderFolder)),
+        ),
+        s.h(
+          when(isFiltering$, (ws) =>
+            ws.h(
+              when(
+                hasSearchResults$,
+                (rs) =>
+                  rs.h(
+                    "div",
+                    { className: "search-results" },
+                    rs.h(each(searchResults$, (item) => item.key, renderSearchResult)),
                   ),
-                ),
-                ws.h(each(folders$, (folder) => folder.key, renderFolder)),
+                () => el("p", { className: "tree-empty" }, "No matching stages"),
               ),
-            () => el("p", { className: "tree-empty" }, "No matching stages"),
+            ),
           ),
         ),
       ),

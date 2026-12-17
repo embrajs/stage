@@ -514,32 +514,106 @@ describe("shell UI & createStageApp", () => {
     flush();
     expect(shellEl?.getAttribute("data-inspector")).toBe("closed");
 
-    // Sidebar filter (matches stage ID, title, scene, and empty state)
-    const filterInput = shadow.querySelector('input[aria-label="Filter stages"]') as HTMLInputElement;
-    filterInput.value = "UI/Button";
-    filterInput.dispatchEvent(new Event("input"));
+    // Sidebar search switches to flat results list (matching stages & scenes without mutating tree fold state)
+    const treeList = shadow.querySelector(".tree-list") as HTMLElement;
+    const initialButtonBtn = Array.from(shadow.querySelectorAll(".tree-stage-btn")).find(
+      (b) => b.textContent === "Button",
+    ) as HTMLButtonElement;
+    initialButtonBtn.click(); // manually collapse active Button stage
     flush();
-    expect(shadow.querySelectorAll(".tree-stage-btn")).toHaveLength(1);
+    expect(initialButtonBtn.getAttribute("data-open")).toBe("false");
+    expect(shadow.querySelectorAll(".tree-scene-btn")).toHaveLength(0);
 
+    const filterInput = shadow.querySelector('input[aria-label="Filter stages"]') as HTMLInputElement;
+    const clearBtn = shadow.querySelector(".search-clear") as HTMLButtonElement;
+    expect(clearBtn.hidden).toBe(true);
+    // Escape on empty query is a no-op
+    filterInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(filterInput.value).toBe("");
+
+    // Scene match on collapsed stage appears directly in flat results with highlight & breadcrumb
     filterInput.value = "Disabled";
     filterInput.dispatchEvent(new Event("input"));
     flush();
-    expect(shadow.querySelectorAll(".tree-stage-btn")).toHaveLength(1);
+    expect(treeList.hidden).toBe(true);
+    expect(clearBtn.hidden).toBe(false);
+    const disabledResults = Array.from(shadow.querySelectorAll(".search-result-btn")) as HTMLButtonElement[];
+    expect(disabledResults).toHaveLength(1);
+    expect(disabledResults[0].getAttribute("data-kind")).toBe("scene");
+    expect(disabledResults[0].querySelector(".search-result-label")?.textContent).toBe("Disabled");
+    expect(disabledResults[0].querySelector(".search-result-path")?.textContent).toBe("UI / Button");
+    expect(disabledResults[0].querySelector(".search-mark")?.textContent).toBe("Disabled");
 
+    // Mid-string match on scene & stage labels
+    filterInput.value = "abled";
+    filterInput.dispatchEvent(new Event("input"));
+    flush();
+    expect(shadow.querySelector(".search-result-label .search-mark")?.textContent).toBe("abled");
+
+    filterInput.value = "ton";
+    filterInput.dispatchEvent(new Event("input"));
+    flush();
+    expect(shadow.querySelector(".search-result-btn")?.getAttribute("data-kind")).toBe("stage");
+    expect(shadow.querySelector(".search-result-label .search-mark")?.textContent).toBe("ton");
+
+    // Path match highlights breadcrumb and sorts after direct label matches
+    filterInput.value = "UI/Button";
+    filterInput.dispatchEvent(new Event("input"));
+    flush();
+    expect(shadow.querySelectorAll(".search-result-btn")).toHaveLength(1);
+    expect(shadow.querySelector(".search-result-btn")?.getAttribute("data-active")).toBe("true");
+
+    // Prefix match on stage & undiscoverd root stage fallback path
     filterInput.value = "sash";
     filterInput.dispatchEvent(new Event("input"));
     flush();
-    expect(shadow.querySelectorAll(".tree-stage-btn")).toHaveLength(1);
+    const sashResult = shadow.querySelector(".search-result-btn") as HTMLButtonElement;
+    expect(sashResult.getAttribute("data-active")).toBe("false");
+    expect(sashResult.querySelector(".search-result-path")?.textContent).toBe("primitives");
 
+    // Multiple matches across stages & scenes (prefix ranks ahead of substring)
+    filterInput.value = "a";
+    filterInput.dispatchEvent(new Event("input"));
+    flush();
+    const multiResults = Array.from(shadow.querySelectorAll(".search-result-btn")) as HTMLButtonElement[];
+    expect(multiResults.length).toBeGreaterThanOrEqual(2);
+    // Clicking a scene result selects it
+    const playgroundResult = multiResults.find(
+      (b) => b.querySelector(".search-result-label")?.textContent === "Playground",
+    );
+    expect(playgroundResult?.getAttribute("data-active")).toBe("true");
+    playgroundResult?.click();
+    flush();
+
+    // Non-matching query shows empty state
     filterInput.value = "nonexistent-xyz";
     filterInput.dispatchEvent(new Event("input"));
     flush();
     expect(shadow.querySelector(".tree-empty")?.textContent).toBe("No matching stages");
 
-    filterInput.value = "";
+    // Escape clears search and restores original tree without changing fold state
+    filterInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flush();
+    expect(filterInput.value).toBe("");
+    expect(treeList.hidden).toBe(false);
+    expect(clearBtn.hidden).toBe(true);
+    expect(initialButtonBtn.getAttribute("data-open")).toBe("false");
+
+    // Clear button clears search and focuses input
+    filterInput.value = "button";
     filterInput.dispatchEvent(new Event("input"));
     flush();
+    expect(shadow.querySelectorAll(".search-result-btn")).toHaveLength(1);
+    clearBtn.click();
+    flush();
+    expect(filterInput.value).toBe("");
+    expect(treeList.hidden).toBe(false);
     expect(shadow.querySelectorAll(".tree-stage-btn")).toHaveLength(3);
+
+    // Re-expand Button for downstream scene-button assertions
+    initialButtonBtn.click();
+    flush();
+    expect(initialButtonBtn.getAttribute("data-open")).toBe("true");
 
     // Query active status while handle1 is connected
     expect((await api.status()).stage).toBe("button");
@@ -871,6 +945,22 @@ describe("shell UI & createStageApp", () => {
     expect(stageLabels).toEqual(["Icon", "Grid", "Sash"]);
     expect(full.doc.querySelectorAll('iframe[data-stage-runner="true"]')).toHaveLength(0);
     fullApi.dispose();
+
+    // Root-level stage search falls back to stage ID as path
+    const rootOnly = createShellWindow();
+    const rootOnlyApi = (await createStageApp({
+      root: "stages",
+      stages: { "./stages/solo.stage.ts": async () => ({ default: {} }) },
+      manifest: { solo: { title: "Solo", scenes: ["Overview"] } },
+    }).mount(rootOnly.target, rootOnly.win)) as StageGlobalApi & { dispose(): void };
+    const rootSearchInput = rootOnly.target.shadowRoot?.querySelector(
+      'input[aria-label="Filter stages"]',
+    ) as HTMLInputElement;
+    rootSearchInput.value = "solo";
+    rootSearchInput.dispatchEvent(new Event("input"));
+    flush();
+    expect(rootOnly.target.shadowRoot?.querySelector(".search-result-path")?.textContent).toBe("solo");
+    rootOnlyApi.dispose();
 
     const bg = createShellWindow();
     const bgApi = (await createStageApp({
