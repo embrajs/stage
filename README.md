@@ -30,7 +30,7 @@ npm add -D @embra/stage
 | Entry Point          | Exports                                                                                                     | Notes                                             |
 | -------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | `@embra/stage`       | `createStage`, `defineStage`, `createDefineStage`, `defineTool`, `ctrl`, `domRenderer`, `isStageDefinition` | Core browser runtime + `@embra/dom` renderer      |
-| `@embra/stage/tools` | `stylesTool`, `themeTool`, `dirTool`, `localeTool`, `viewportTool`                                          | Built-in tree-shakable toolbar slot plugins       |
+| `@embra/stage/tools` | `themeTool`, `backgroundTool`, `dirTool`, `localeTool`, `viewportTool`                                      | Built-in tree-shakable toolbar slot plugins       |
 | `@embra/stage/react` | `defineStage`, `reactRenderer`, `createReactRenderer`, `ctrl`, `createDefineStage`                          | Optional peer deps: `react`, `react-dom` (`>=18`) |
 
 ## Quick Start
@@ -49,7 +49,9 @@ npm add -D @embra/stage
 
 ```ts
 import { createStage } from "@embra/stage";
-import { dirTool, localeTool, stylesTool, themeTool, viewportTool } from "@embra/stage/tools";
+import { backgroundTool, dirTool, localeTool, themeTool, viewportTool } from "@embra/stage/tools";
+
+const loadTheme = () => import("./stages/theme.css");
 
 createStage({
   target: document.getElementById("app"),
@@ -59,11 +61,15 @@ createStage({
   toolbar: {
     start: [
       [
-        stylesTool([
+        themeTool([
+          { id: "light", label: "Light", load: loadTheme },
+          { id: "dark", label: "Dark", load: loadTheme },
           { id: "unstyled", label: "Unstyled" },
-          { id: "styled", label: "Styled", load: () => import("./stages/theme.css") },
         ]),
-        themeTool(),
+        backgroundTool([
+          { id: "default", label: "Default" },
+          { id: "grid", label: "Grid", grid: true },
+        ]),
       ],
       [
         dirTool(),
@@ -80,7 +86,7 @@ createStage({
 });
 ```
 
-Keep `import.meta.glob` lazy (without `{ eager: true }`) so Shell windows never execute `.stage.*` modules. Stylesheets loaded via `stylesTool` or `setup` only execute in Canvas/Check frames and stay out of `g.styles=unstyled` when CSS code splitting is enabled.
+Keep `import.meta.glob` lazy (without `{ eager: true }`) so Shell windows never execute `.stage.*` modules. Stylesheets loaded via `themeTool` (`load`) or `setup` only execute in Canvas/Check frames and stay out of `g.theme=unstyled` when CSS code splitting is enabled; themes sharing the same `load` function switch live without reloading the iframe.
 
 ### 2. Define a DOM Stage (`stages/button.stage.ts`)
 

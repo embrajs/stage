@@ -4,8 +4,6 @@ export type ShellTheme = "light" | "dark";
 
 export type ShellThemeMode = "system" | "light" | "dark";
 
-export type CanvasBackdrop = "auto" | "light" | "dark" | "grid";
-
 export interface StageMetaState {
   readonly title: string;
   readonly scenes: readonly string[];

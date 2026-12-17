@@ -74,10 +74,8 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
           activeStageId$: store.activeStageId$,
           activeSceneName$: store.activeSceneName$,
           filterQuery$,
-          backdrop$: store.backdrop$,
           shellThemeMode$: store.shellThemeMode$,
           onSelectStage: store.selectStage,
-          onSelectBackdrop: store.setBackdrop,
           onSelectShellThemeMode: store.setShellThemeMode,
         }),
       ),
@@ -104,15 +102,7 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
           className: "canvas-area",
           attrs: { "data-full": computed(() => (store.viewportWidth$.get() === null ? "true" : "false")) },
         },
-        s.h(
-          "div",
-          {
-            className: "frame-shell",
-            attrs: { "data-backdrop": store.backdrop$ },
-          },
-          iframe,
-          resizeHandle,
-        ),
+        s.h("div", { className: "frame-shell" }, iframe, resizeHandle),
       ),
       s.h(
         "aside",

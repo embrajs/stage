@@ -33,7 +33,7 @@ import {
   parseControlsFromUrl,
 } from "../url";
 import { createToolUi } from "./tool-ui";
-import type { CanvasBackdrop, ShellTheme, ShellThemeMode, StageMetaState } from "./types";
+import type { ShellTheme, ShellThemeMode, StageMetaState } from "./types";
 
 const PREFS_STORAGE_KEY = "@embra/stage:prefs";
 
@@ -72,27 +72,19 @@ function applyOverridesForSchema(
 
 interface StoredPrefs {
   readonly shellThemeMode: ShellThemeMode;
-  readonly backdrop: CanvasBackdrop;
 }
 
 function readStoredPrefs(win: Window): StoredPrefs {
-  const fallback: StoredPrefs = { shellThemeMode: "system", backdrop: "auto" };
+  const fallback: StoredPrefs = { shellThemeMode: "system" };
   try {
     const raw = win.localStorage?.getItem(PREFS_STORAGE_KEY);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as { shellThemeMode?: unknown; backdrop?: unknown };
+    const parsed = JSON.parse(raw) as { shellThemeMode?: unknown };
     const shellThemeMode: ShellThemeMode =
       parsed.shellThemeMode === "light" || parsed.shellThemeMode === "dark" || parsed.shellThemeMode === "system"
         ? parsed.shellThemeMode
         : "system";
-    const backdrop: CanvasBackdrop =
-      parsed.backdrop === "auto" ||
-      parsed.backdrop === "light" ||
-      parsed.backdrop === "dark" ||
-      parsed.backdrop === "grid"
-        ? parsed.backdrop
-        : "auto";
-    return { shellThemeMode, backdrop };
+    return { shellThemeMode };
   } catch {
     return fallback;
   }
@@ -116,7 +108,6 @@ export interface ShellStore {
   readonly inspectorOpen$: Readable<boolean>;
   readonly shellThemeMode$: Readable<ShellThemeMode>;
   readonly shellTheme$: Readable<ShellTheme>;
-  readonly backdrop$: Readable<CanvasBackdrop>;
   readonly stageMetaMap$: Readable<ReadonlyMap<string, StageMetaState>>;
   readonly activeSchema$: Readable<ControlSchema>;
   readonly canvasStatus$: Readable<StageStatus>;
@@ -134,7 +125,6 @@ export interface ShellStore {
   resetGlobal(id: string): void;
   getToolContext<T>(tool: StageTool<T>, compact$?: Readable<boolean>): ToolShellContext<T>;
   toggleMount(): void;
-  setBackdrop(next: CanvasBackdrop): void;
   setShellThemeMode(mode: ShellThemeMode): void;
   toggleInspector(): void;
   copyForAgent(): void;
@@ -223,7 +213,6 @@ export function createShellStore(
       return mode;
     }),
   );
-  const backdrop$ = shellScope.use(writable<CanvasBackdrop>(storedPrefs.backdrop));
 
   const stageMetaMap$ = shellScope.use(writable<ReadonlyMap<string, StageMetaState>>(initialMeta));
   const activeSchema$ = shellScope.use(writable<ControlSchema>({}));
@@ -389,11 +378,12 @@ export function createShellStore(
     connectIframe();
   };
 
-  const pushOrReloadGlobal = (tool: StageTool<any>): void => {
+  const pushOrReloadGlobal = (tool: StageTool<any>, prevValue: unknown, nextValue: unknown): void => {
     const nextGlobals = globals$.get();
     canvasStatus$.set({ ...canvasStatus$.get(), globals: nextGlobals });
     syncUrl();
-    if (tool.reload) {
+    const shouldReload = typeof tool.reload === "function" ? tool.reload(prevValue, nextValue) : Boolean(tool.reload);
+    if (shouldReload) {
       connectIframe();
       return;
     }
@@ -422,7 +412,7 @@ export function createShellStore(
       nextOverrides[id] = parsedVal.value;
     }
     userGlobalOverrides$.set(nextOverrides);
-    pushOrReloadGlobal(tool);
+    pushOrReloadGlobal(tool, current, parsedVal.value);
   };
 
   const resetGlobal = (id: string): void => {
@@ -430,10 +420,11 @@ export function createShellStore(
     if (!tool) return;
     const currentOverrides = userGlobalOverrides$.get();
     if (!Object.hasOwn(currentOverrides, id)) return;
+    const current = globals$.get()[id];
     const nextOverrides = { ...currentOverrides };
     delete nextOverrides[id];
     userGlobalOverrides$.set(nextOverrides);
-    pushOrReloadGlobal(tool);
+    pushOrReloadGlobal(tool, current, globals$.get()[id]);
   };
 
   const setViewport = (width: number | null, height?: number | null): void => {
@@ -485,7 +476,6 @@ export function createShellStore(
   const persistPrefs = (): void => {
     writeStoredPrefs(currentWindow, {
       shellThemeMode: shellThemeMode$.get(),
-      backdrop: backdrop$.get(),
     });
   };
 
@@ -527,7 +517,6 @@ export function createShellStore(
     inspectorOpen$,
     shellThemeMode$,
     shellTheme$,
-    backdrop$,
     stageMetaMap$,
     activeSchema$,
     canvasStatus$,
@@ -552,10 +541,6 @@ export function createShellStore(
       } else {
         void api.mount();
       }
-    },
-    setBackdrop: (next: CanvasBackdrop) => {
-      backdrop$.set(next);
-      persistPrefs();
     },
     setShellThemeMode: (mode: ShellThemeMode) => {
       shellThemeMode$.set(mode);

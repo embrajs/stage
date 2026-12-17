@@ -1,5 +1,5 @@
 import { createStage, type StageLoader } from "@embra/stage";
-import { dirTool, localeTool, stylesTool, themeTool, viewportTool } from "@embra/stage/tools";
+import { backgroundTool, dirTool, localeTool, themeTool, viewportTool } from "@embra/stage/tools";
 
 const globStages = import.meta.glob("./stages/**/*.stage.{ts,tsx}") as Record<string, StageLoader>;
 const includeBroken = new URLSearchParams(window.location.search).get("includeBroken") === "1";
@@ -13,6 +13,8 @@ const stages: Record<string, StageLoader> = includeBroken
     }
   : globStages;
 
+const loadTheme = () => import("./stages/theme.css");
+
 createStage({
   target: document.getElementById("app"),
   root: "stages",
@@ -20,11 +22,15 @@ createStage({
   toolbar: {
     start: [
       [
-        stylesTool([
+        themeTool([
+          { id: "light", label: "Light", load: loadTheme },
+          { id: "dark", label: "Dark", load: loadTheme },
           { id: "unstyled", label: "Unstyled" },
-          { id: "styled", label: "Styled", load: () => import("./stages/theme.css") },
         ]),
-        themeTool(),
+        backgroundTool([
+          { id: "default", label: "Default" },
+          { id: "grid", label: "Grid", grid: true },
+        ]),
       ],
       [
         dirTool(),

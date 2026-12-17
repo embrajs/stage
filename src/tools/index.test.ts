@@ -3,7 +3,7 @@ import { flush, writable } from "@embra/reactivity";
 import { describe, expect, it, vi } from "vitest";
 import { createToolUi } from "../shell/tool-ui";
 import type { StageStatus, ToolCanvasContext, ToolShellContext } from "../types";
-import { dirTool, localeTool, stylesTool, themeTool, viewportTool } from "./index";
+import { backgroundTool, dirTool, localeTool, themeTool, viewportTool } from "./index";
 
 function makeCanvasCtx(): ToolCanvasContext {
   const doc = document.implementation.createHTMLDocument("tool-test");
@@ -54,72 +54,34 @@ function makeShellCtx<T>(initial: T, statusOverrides?: Partial<StageStatus>) {
 }
 
 describe("@embra/stage/tools", () => {
-  it("stylesTool parses options, sets attrs/loads lazily, reloads on change, and renders select", async () => {
-    const load = vi.fn(async () => {});
-    const tool = stylesTool(
-      [
-        { id: "unstyled", label: "Unstyled" },
-        { id: "styled", label: "Styled", attrs: { "data-skin": "default" }, load },
-      ],
-      { id: "skin", initial: "styled", label: "Skin", priority: 5 },
-    );
-
-    expect(tool.id).toBe("skin");
-    expect(tool.label).toBe("Skin");
-    expect(tool.priority).toBe(5);
-    expect(tool.initial).toBe("styled");
-    expect(tool.reload).toBe(true);
-    expect(tool.parse?.("unstyled")).toEqual({ ok: true, value: "unstyled" });
-    expect(tool.parse?.("missing")).toEqual({ ok: false });
-    expect(tool.parse?.(123)).toEqual({ ok: false });
-
-    const canvas = makeCanvasCtx();
-    await tool.apply?.("styled", canvas);
-    expect(canvas.document.documentElement.getAttribute("data-skin")).toBe("default");
-    expect(load).toHaveBeenCalledTimes(1);
-    await tool.apply?.("unstyled", canvas);
-    await tool.apply?.("nonexistent", canvas);
-
-    const { ctx, value$ } = makeShellCtx("styled");
-    const host = document.createElement("div");
-    const rendered = tool.render(ctx);
-    expect(isView(rendered)).toBe(true);
-    const stop = mount(host, rendered);
-    const sel = host.querySelector("select") as HTMLSelectElement;
-    expect(sel.getAttribute("aria-label")).toBe("Skin");
-    sel.value = "unstyled";
-    sel.dispatchEvent(new Event("change"));
-    expect(value$.get()).toBe("unstyled");
-    stop();
-
-    const defaultTool = stylesTool([{ id: "a", label: "A" }]);
-    expect(defaultTool.id).toBe("styles");
-    expect(defaultTool.initial).toBe("a");
-  });
-
-  it("themeTool supports default light/dark toggle, custom 2-option toggle, multi-option select, classes, and cleanup", async () => {
+  it("themeTool supports default light/dark toggle, multi-theme with lazy CSS load & smart reload, attrs/classes/colorScheme, and cleanup", async () => {
     const customCleanup = vi.fn();
     const customApply = vi.fn(() => customCleanup);
     const tool = themeTool({ classPrefix: "theme-", apply: customApply });
     expect(tool.id).toBe("theme");
+    expect(tool.label).toBe("Theme");
     expect(tool.initial).toBe("light");
     expect(tool.reload).toBeUndefined();
     expect(tool.parse?.("dark")).toEqual({ ok: true, value: "dark" });
     expect(tool.parse?.("invalid")).toEqual({ ok: false });
+    expect(tool.parse?.(123)).toEqual({ ok: false });
 
     const canvas = makeCanvasCtx();
     const cleanup1 = await tool.apply?.("dark", canvas);
     expect(canvas.document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(canvas.document.documentElement.classList.contains("theme-dark")).toBe(true);
+    expect(canvas.document.documentElement.style.colorScheme).toBe("dark");
     expect(customApply).toHaveBeenCalledWith("dark", canvas);
 
-    // Dispose cleans up attr, class, and user cleanup
+    // Dispose cleans up attr, class, colorScheme, and user cleanup
     if (typeof cleanup1 === "function") cleanup1();
     expect(customCleanup).toHaveBeenCalledTimes(1);
     expect(canvas.document.documentElement.getAttribute("data-theme")).toBeNull();
     expect(canvas.document.documentElement.classList.contains("theme-dark")).toBe(false);
+    expect(canvas.document.documentElement.style.colorScheme).toBe("");
 
-    // If attr was externally changed before cleanup, does not clobber new attr
+    // If attr was externally changed before cleanup, does not clobber new attr; unknown value no-ops
+    await tool.apply?.("missing" as "light", canvas);
     const cleanup2 = await tool.apply?.("light", canvas);
     canvas.document.documentElement.setAttribute("data-theme", "override");
     if (typeof cleanup2 === "function") cleanup2();
@@ -140,40 +102,154 @@ describe("@embra/stage/tools", () => {
     expect(value$.get()).toBe("light");
     stop();
 
-    // Custom 2-option label toggle + attr: null
-    const contrastTool = themeTool({
-      id: "contrast",
-      options: ["normal", "high"] as const,
-      attr: null,
-      label: "Contrast",
-      priority: 3,
-    });
-    expect(contrastTool.priority).toBe(3);
+    // Multi-theme with shared load + unstyled + attrs + className + item apply + smart reload
+    const loadMain = vi.fn(async () => {});
+    const loadAlt = vi.fn(async () => {});
+    const itemCleanup = vi.fn();
+    const multiTool = themeTool(
+      [
+        {
+          id: "light",
+          label: "Light",
+          load: loadMain,
+          attrs: { "data-skin": "default", "data-existing": "replaced" },
+          className: "  skin-a   skin-b ",
+          apply: () => itemCleanup,
+        },
+        { id: "dark", label: "Dark", load: loadMain, className: "   " },
+        { id: "alt", load: loadAlt, colorScheme: "dark" },
+        { id: "unstyled", label: "Unstyled" },
+        "sepia",
+      ] as const,
+      { id: "appearance", initial: "light", label: "Appearance", priority: 5 },
+    );
+
+    expect(multiTool.id).toBe("appearance");
+    expect(multiTool.label).toBe("Appearance");
+    expect(multiTool.priority).toBe(5);
+    expect(multiTool.initial).toBe("light");
+    expect(typeof multiTool.reload).toBe("function");
+    const reloadFn = multiTool.reload as (from: string, to: string) => boolean;
+    expect(reloadFn("light", "dark")).toBe(false); // shared load -> instant
+    expect(reloadFn("light", "unstyled")).toBe(true); // leaving CSS -> reload
+    expect(reloadFn("light", "alt")).toBe(true); // switching CSS -> reload
+    expect(reloadFn("unstyled", "light")).toBe(false); // entering CSS from clean iframe -> no reload
+
     const canvas2 = makeCanvasCtx();
-    const cleanup3 = await contrastTool.apply?.("high", canvas2);
-    expect(canvas2.document.documentElement.getAttribute("data-theme")).toBeNull();
-    if (typeof cleanup3 === "function") cleanup3();
+    canvas2.document.documentElement.setAttribute("data-existing", "orig");
+    const cLight = await multiTool.apply?.("light", canvas2);
+    expect(loadMain).toHaveBeenCalledTimes(1);
+    expect(canvas2.document.documentElement.getAttribute("data-skin")).toBe("default");
+    expect(canvas2.document.documentElement.getAttribute("data-existing")).toBe("replaced");
+    expect(canvas2.document.documentElement.classList.contains("skin-a")).toBe(true);
+    expect(canvas2.document.documentElement.classList.contains("skin-b")).toBe(true);
+    expect(canvas2.document.documentElement.style.colorScheme).toBe("light");
+    if (typeof cLight === "function") cLight();
+    expect(itemCleanup).toHaveBeenCalledTimes(1);
+    expect(canvas2.document.documentElement.getAttribute("data-skin")).toBeNull();
+    expect(canvas2.document.documentElement.getAttribute("data-existing")).toBe("orig");
+    expect(canvas2.document.documentElement.classList.contains("skin-a")).toBe(false);
 
-    const { ctx: c2, value$: v2 } = makeShellCtx<"normal" | "high">("normal");
-    const host2 = document.createElement("div");
-    const stop2 = mount(host2, contrastTool.render(c2));
-    const btn2 = host2.querySelector("button") as HTMLButtonElement;
-    expect(btn2.textContent).toBe("normal");
-    btn2.click();
-    flush();
-    expect(v2.get()).toBe("high");
-    stop2();
+    // Explicit colorScheme on non-light/dark id + empty className + unstyled leaves colorScheme untouched
+    const cDark = await multiTool.apply?.("dark", canvas2);
+    if (typeof cDark === "function") cDark();
+    const cAlt = await multiTool.apply?.("alt", canvas2);
+    expect(canvas2.document.documentElement.style.colorScheme).toBe("dark");
+    if (typeof cAlt === "function") cAlt();
+    const cUnstyled = await multiTool.apply?.("unstyled", canvas2);
+    expect(canvas2.document.documentElement.style.colorScheme).toBe("");
+    if (typeof cUnstyled === "function") cUnstyled();
 
-    // Multi-option (>2) renders select
-    const multiTool = themeTool({ options: ["light", "dark", "sepia"] as const, initial: "sepia" });
-    const { ctx: c3, value$: v3 } = makeShellCtx<"light" | "dark" | "sepia">("sepia");
+    // Renders select for >2 themes
+    const { ctx: c3, value$: v3 } = makeShellCtx<"light" | "dark" | "alt" | "unstyled" | "sepia">("light");
     const host3 = document.createElement("div");
-    const stop3 = mount(host3, multiTool.render(c3));
+    const rendered3 = multiTool.render(c3);
+    expect(isView(rendered3)).toBe(true);
+    const stop3 = mount(host3, rendered3);
     const sel3 = host3.querySelector("select") as HTMLSelectElement;
-    sel3.value = "dark";
+    expect(sel3.getAttribute("aria-label")).toBe("Appearance");
+    sel3.value = "unstyled";
     sel3.dispatchEvent(new Event("change"));
-    expect(v3.get()).toBe("dark");
+    expect(v3.get()).toBe("unstyled");
     stop3();
+
+    // attr: null + colorScheme: false
+    const noAttrTool = themeTool(["light", "dark"] as const, { attr: null, colorScheme: false });
+    const canvas3 = makeCanvasCtx();
+    const cNoAttr = await noAttrTool.apply?.("dark", canvas3);
+    expect(canvas3.document.documentElement.getAttribute("data-theme")).toBeNull();
+    expect(canvas3.document.documentElement.style.colorScheme).toBe("");
+    if (typeof cNoAttr === "function") cNoAttr();
+  });
+
+  it("backgroundTool supports default select presets, solid colors, checkerboard grid, 2-item grid toggle, and cleanup", async () => {
+    const tool = backgroundTool();
+    expect(tool.id).toBe("bg");
+    expect(tool.label).toBe("Background");
+    expect(tool.initial).toBe("default");
+    expect(tool.parse?.("grid")).toEqual({ ok: true, value: "grid" });
+    expect(tool.parse?.("nope")).toEqual({ ok: false });
+    expect(tool.parse?.(123)).toEqual({ ok: false });
+
+    const canvas = makeCanvasCtx();
+    // default & unknown values no-op cleanly
+    expect(tool.apply?.("default", canvas)).toBeUndefined();
+    expect(tool.apply?.("missing" as "default", canvas)).toBeUndefined();
+
+    // solid background sets inline body background and restores on cleanup
+    canvas.document.body.style.background = "rgb(1, 2, 3)";
+    const disposeDark = tool.apply?.("dark", canvas);
+    expect(canvas.document.body.style.background).toContain("rgb(22, 22, 22)");
+    if (typeof disposeDark === "function") disposeDark();
+    expect(canvas.document.body.style.background).toContain("rgb(1, 2, 3)");
+
+    // default checkerboard grid applies light base + 16px tiles and restores on cleanup
+    canvas.document.body.style.background = "";
+    const disposeGrid = tool.apply?.("grid", canvas);
+    expect(canvas.document.body.style.backgroundColor).toBe("rgb(255, 255, 255)");
+    expect(canvas.document.body.style.backgroundImage).toContain("linear-gradient");
+    expect(canvas.document.body.style.backgroundSize).toBe("16px 16px");
+    if (typeof disposeGrid === "function") disposeGrid();
+    expect(canvas.document.body.style.backgroundImage).toBe("");
+
+    // Default 4-preset renders select
+    const { ctx, value$ } = makeShellCtx<"default" | "light" | "dark" | "grid">("default");
+    const host = document.createElement("div");
+    const stop = mount(host, tool.render(ctx));
+    const sel = host.querySelector("select") as HTMLSelectElement;
+    expect(sel.getAttribute("aria-label")).toBe("Background");
+    sel.value = "grid";
+    sel.dispatchEvent(new Event("change"));
+    expect(value$.get()).toBe("grid");
+    stop();
+
+    // 2-item default/grid config renders crisp icon toggle + supports custom grid base color & size
+    const gridOnly = backgroundTool(
+      [{ id: "none" }, { id: "checker", label: "Checker", value: "#181818", grid: true, gridSize: 20 }] as const,
+      { id: "backdrop", label: "Backdrop", priority: 4 },
+    );
+    expect(gridOnly.id).toBe("backdrop");
+    expect(gridOnly.priority).toBe(4);
+    expect(gridOnly.initial).toBe("none");
+
+    const disposeCustomGrid = gridOnly.apply?.("checker", canvas);
+    expect(canvas.document.body.style.backgroundColor).toBe("rgb(24, 24, 24)");
+    expect(canvas.document.body.style.backgroundSize).toBe("20px 20px");
+    if (typeof disposeCustomGrid === "function") disposeCustomGrid();
+
+    const { ctx: gCtx, value$: gVal } = makeShellCtx<"none" | "checker">("none");
+    const host2 = document.createElement("div");
+    const stop2 = mount(host2, gridOnly.render(gCtx));
+    const btn = host2.querySelector("button") as HTMLButtonElement;
+    expect(btn.getAttribute("aria-pressed")).toBe("false");
+    btn.click();
+    flush();
+    expect(gVal.get()).toBe("checker");
+    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    btn.click();
+    flush();
+    expect(gVal.get()).toBe("none");
+    stop2();
   });
 
   it("dirTool toggles ltr/rtl, updates html[dir], and cleans up cleanly", async () => {

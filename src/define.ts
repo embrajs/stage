@@ -48,7 +48,7 @@ export function createDefineStage<TOutput, TMode extends RendererMode>(renderer:
         scenes[name] = {
           name,
           controls: {},
-          render: entry,
+          render: (...args: unknown[]) => entry(args[args.length - 1] as never),
         };
       } else {
         scenes[name] = {

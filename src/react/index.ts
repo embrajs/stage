@@ -8,6 +8,7 @@ import {
   type RendererContext,
   type RendererSession,
   type RenderParams,
+  type StageGlobals,
 } from "@embra/stage";
 import {
   Component,
@@ -25,7 +26,7 @@ export { createDefineStage, ctrl };
 
 export interface ReactRendererOptions {
   readonly strictMode?: boolean;
-  readonly wrapper?: ComponentType<{ readonly children: ReactNode }>;
+  readonly wrapper?: ComponentType<{ readonly children: ReactNode; readonly globals: StageGlobals }>;
 }
 
 interface ErrorBoundaryProps {
@@ -118,8 +119,16 @@ export function createReactRenderer(options?: ReactRendererOptions): Renderer<Re
         { sync: true, immediate: false },
       );
 
+      const unsubGlobals = ctx.globals$.subscribe(
+        () => {
+          targetVersion += 1;
+        },
+        { sync: true, immediate: false },
+      );
+
       const StageHost = (): ReactNode => {
         const args = useValue(args$);
+        const globals = useValue(ctx.globals$);
         const renderVersion = targetVersion;
 
         useEffect(() => {
@@ -129,7 +138,8 @@ export function createReactRenderer(options?: ReactRendererOptions): Renderer<Re
           notifyWaiters();
         });
 
-        return render(args, ctx.controls);
+        const content = render(args, ctx.controls, { globals$: ctx.globals$ });
+        return Wrapper ? createElement(Wrapper, { globals, children: content }) : content;
       };
 
       const onBoundaryError = (): void => {
@@ -139,10 +149,9 @@ export function createReactRenderer(options?: ReactRendererOptions): Renderer<Re
 
       const root = createRoot(container);
       const hostEl = createElement(StageHost);
-      const wrapped = Wrapper ? createElement(Wrapper, null, hostEl) : hostEl;
       let tree: ReactNode = createElement(StageErrorBoundary, {
         onError: onBoundaryError,
-        children: wrapped,
+        children: hostEl,
       });
       if (strictMode) {
         tree = createElement(StrictMode, null, tree);
@@ -162,6 +171,7 @@ export function createReactRenderer(options?: ReactRendererOptions): Renderer<Re
           if (disposed) return;
           disposed = true;
           unsub();
+          unsubGlobals();
           root.unmount();
           args$.dispose();
           notifyWaiters();

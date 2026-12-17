@@ -8,7 +8,7 @@ import {
   type ToolbarConfig,
   type ToolShellContext,
 } from "@embra/stage";
-import { dirTool, localeTool, stylesTool, themeTool, viewportTool } from "@embra/stage/tools";
+import { backgroundTool, dirTool, localeTool, themeTool, viewportTool } from "@embra/stage/tools";
 import { createToolUi } from "../../src/shell/tool-ui";
 import { Toolbar } from "../../src/shell/toolbar.view";
 import { ShellPreview } from "./preview-host.view";
@@ -16,11 +16,15 @@ import { ShellPreview } from "./preview-host.view";
 const SAMPLE_TOOLBAR: ToolbarConfig = {
   start: [
     [
-      stylesTool([
+      themeTool([
+        { id: "light", label: "Light" },
+        { id: "dark", label: "Dark" },
         { id: "unstyled", label: "Unstyled" },
-        { id: "styled", label: "Styled" },
       ]),
-      themeTool(),
+      backgroundTool([
+        { id: "default", label: "Default" },
+        { id: "grid", label: "Grid", grid: true },
+      ]),
     ],
     [
       dirTool(),
@@ -44,7 +48,7 @@ function makeStatus(opts: {
   return {
     stage: "button",
     scene: "Playground",
-    globals: { styles: "styled", theme: "light", dir: "ltr", locale: "en" },
+    globals: { theme: "light", bg: "default", dir: "ltr", locale: "en" },
     viewport: { width: 768, height: 540 },
     mounted: opts.mounted,
     controls: {},
@@ -89,8 +93,8 @@ export default defineStage({
             view((vs) => {
               const globals$ = vs.use(
                 writable<Record<string, unknown>>({
-                  styles: "styled",
                   theme,
+                  bg: "default",
                   dir: "ltr",
                   locale: "en",
                 }),
@@ -124,52 +128,53 @@ export default defineStage({
 
     Playground: {
       controls: {
-        shellTheme: ctrl.select(["light", "dark"] as const, "light"),
         width: ctrl.number(960, { min: 420, max: 1200, step: 20 }),
         mounted: ctrl.bool(true),
         errorCount: ctrl.number(0, { min: 0, max: 5, step: 1 }),
         leakCount: ctrl.number(0, { min: 0, max: 5, step: 1 }),
         inspectorOpen: ctrl.bool(true),
       },
-      render: (controls) =>
-        ShellPreview({ theme: controls.shellTheme, width: "100%" }, () =>
-          view((s) => {
-            const globals$ = s.use(
-              writable<Record<string, unknown>>({
-                styles: "styled",
-                theme: "light",
-                dir: "ltr",
-                locale: "en",
-              }),
-            );
-            const viewportWidth$ = s.use(writable<number | null>(768));
-            const copied$ = s.use(writable(false));
-            const status$ = computed<StageStatus>(() =>
-              makeStatus({
-                mounted: controls.mounted.get(),
-                errors: controls.errorCount.get(),
-                leaks: controls.leakCount.get(),
-                tracking: "active",
-              }),
-            );
-            return s.h(
-              "div",
-              { style: { width: computed(() => `${controls.width.get()}px`), maxWidth: "100%" } },
-              s.h(
-                Toolbar({
-                  toolbar: SAMPLE_TOOLBAR,
-                  getToolContext: makePreviewToolContext(globals$, viewportWidth$, status$),
-                  status$,
-                  inspectorOpen$: controls.inspectorOpen,
-                  copied$,
-                  canvasUrl$: s.use(writable("?canvas=1&stage=button&scene=Playground")),
-                  onToggleMount: () => controls.mounted.set(!controls.mounted.get()),
-                  onCopy: () => copied$.set(!copied$.get()),
-                  onToggleInspector: () => controls.inspectorOpen.set(!controls.inspectorOpen.get()),
+      render: (controls, { globals$: stageGlobals$ }) =>
+        ShellPreview(
+          { theme: computed(() => (stageGlobals$.get().theme === "dark" ? "dark" : "light")), width: "100%" },
+          () =>
+            view((s) => {
+              const globals$ = s.use(
+                writable<Record<string, unknown>>({
+                  theme: "light",
+                  bg: "default",
+                  dir: "ltr",
+                  locale: "en",
                 }),
-              ),
-            );
-          }),
+              );
+              const viewportWidth$ = s.use(writable<number | null>(768));
+              const copied$ = s.use(writable(false));
+              const status$ = computed<StageStatus>(() =>
+                makeStatus({
+                  mounted: controls.mounted.get(),
+                  errors: controls.errorCount.get(),
+                  leaks: controls.leakCount.get(),
+                  tracking: "active",
+                }),
+              );
+              return s.h(
+                "div",
+                { style: { width: computed(() => `${controls.width.get()}px`), maxWidth: "100%" } },
+                s.h(
+                  Toolbar({
+                    toolbar: SAMPLE_TOOLBAR,
+                    getToolContext: makePreviewToolContext(globals$, viewportWidth$, status$),
+                    status$,
+                    inspectorOpen$: controls.inspectorOpen,
+                    copied$,
+                    canvasUrl$: s.use(writable("?canvas=1&stage=button&scene=Playground")),
+                    onToggleMount: () => controls.mounted.set(!controls.mounted.get()),
+                    onCopy: () => copied$.set(!copied$.get()),
+                    onToggleInspector: () => controls.inspectorOpen.set(!controls.inspectorOpen.get()),
+                  }),
+                ),
+              );
+            }),
         ),
     },
   },

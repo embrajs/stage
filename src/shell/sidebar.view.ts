@@ -2,14 +2,7 @@ import { bindValue, each, el, type View, type ViewScope, view, when } from "@emb
 import { computed, type Readable, type Writable, writable } from "@embra/reactivity";
 import logoSvg from "../../assets/logo.svg?raw";
 import type { NormalizedStageEntry } from "../url";
-import type { CanvasBackdrop, ShellThemeMode, StageMetaState, TreeFolder, TreeStageItem } from "./types";
-
-const BACKDROP_OPTIONS: readonly { readonly value: CanvasBackdrop; readonly label: string }[] = [
-  { value: "auto", label: "Auto" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-  { value: "grid", label: "Grid" },
-];
+import type { ShellThemeMode, StageMetaState, TreeFolder, TreeStageItem } from "./types";
 
 const SHELL_THEME_MODES: readonly {
   readonly mode: ShellThemeMode;
@@ -27,10 +20,8 @@ export interface SidebarProps {
   readonly activeStageId$: Readable<string | null>;
   readonly activeSceneName$: Readable<string | null>;
   readonly filterQuery$: Writable<string>;
-  readonly backdrop$: Readable<CanvasBackdrop>;
   readonly shellThemeMode$: Readable<ShellThemeMode>;
   readonly onSelectStage: (stageId: string, sceneName: string | null) => void;
-  readonly onSelectBackdrop: (backdrop: CanvasBackdrop) => void;
   readonly onSelectShellThemeMode: (mode: ShellThemeMode) => void;
 }
 
@@ -290,27 +281,6 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
       s.h(
         "footer",
         { className: "sidebar-footer" },
-        s.h(
-          "div",
-          { className: "select-wrap" },
-          s.h(
-            "select",
-            {
-              className: "select",
-              attrs: { "aria-label": "Canvas backdrop", title: "Canvas backdrop" },
-              value: props.backdrop$,
-              on: {
-                change: (e) => props.onSelectBackdrop((e.currentTarget as HTMLSelectElement).value as CanvasBackdrop),
-              },
-            },
-            ...BACKDROP_OPTIONS.map((opt) => el("option", { value: opt.value }, opt.label)),
-          ),
-          el(
-            "span",
-            { className: "select-chevron" },
-            el("span", { className: "st-icon i-lucide-chevron-down", attrs: { "aria-hidden": "true" } }),
-          ),
-        ),
         s.h(
           "div",
           { className: "segmented", attrs: { role: "group", "aria-label": "Shell theme" } },

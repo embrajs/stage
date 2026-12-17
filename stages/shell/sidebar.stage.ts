@@ -2,7 +2,7 @@ import { view } from "@embra/dom";
 import { computed, writable } from "@embra/reactivity";
 import { ctrl, defineStage } from "@embra/stage";
 import { Sidebar } from "../../src/shell/sidebar.view";
-import type { CanvasBackdrop, ShellThemeMode, StageMetaState } from "../../src/shell/types";
+import type { ShellTheme, ShellThemeMode, StageMetaState } from "../../src/shell/types";
 import type { NormalizedStageEntry } from "../../src/url";
 import { ShellPreview } from "./preview-host.view";
 
@@ -22,14 +22,13 @@ const SAMPLE_META = new Map<string, StageMetaState>([
   ["shell/toolbar", { title: "Shell/Toolbar", scenes: ["Overview", "Playground"] }],
 ]);
 
-function makeStaticSidebar(theme: "light" | "dark", activeStage: string, activeScene: string) {
+function makeStaticSidebar(theme: ShellTheme, activeStage: string, activeScene: string) {
   return ShellPreview({ theme, width: "224px", height: "380px" }, () =>
     view((s) => {
       const metaMap$ = s.use(writable<ReadonlyMap<string, StageMetaState>>(SAMPLE_META));
       const activeStageId$ = s.use(writable<string | null>(activeStage));
       const activeSceneName$ = s.use(writable<string | null>(activeScene));
       const filterQuery$ = s.use(writable(""));
-      const backdrop$ = s.use(writable<CanvasBackdrop>("auto"));
       const shellThemeMode$ = s.use(writable<ShellThemeMode>(theme));
       return s.h(
         Sidebar({
@@ -38,13 +37,11 @@ function makeStaticSidebar(theme: "light" | "dark", activeStage: string, activeS
           activeStageId$,
           activeSceneName$,
           filterQuery$,
-          backdrop$,
           shellThemeMode$,
           onSelectStage: (stageId, sceneName) => {
             activeStageId$.set(stageId);
             activeSceneName$.set(sceneName ?? SAMPLE_META.get(stageId)?.scenes[0] ?? null);
           },
-          onSelectBackdrop: (next) => backdrop$.set(next),
           onSelectShellThemeMode: (mode) => shellThemeMode$.set(mode),
         }),
       );
@@ -68,45 +65,45 @@ export default defineStage({
 
     Playground: {
       controls: {
-        theme: ctrl.select(["light", "dark"] as const, "light"),
-        backdrop: ctrl.select(["auto", "light", "dark", "grid"] as const, "auto"),
         filter: ctrl.text(""),
         activeStage: ctrl.select(
           ["button", "primitives/sash", "primitives/grid", "shell/sidebar", "shell/toolbar"] as const,
           "primitives/sash",
         ),
       },
-      render: (controls) =>
-        ShellPreview({ theme: controls.theme, width: "240px", height: "400px" }, () =>
-          view((s) => {
-            const metaMap$ = s.use(writable<ReadonlyMap<string, StageMetaState>>(SAMPLE_META));
-            const activeSceneName$ = s.use(writable<string | null>("Overview"));
-            const activeStageId$ = computed(() => controls.activeStage.get() as string | null);
-            const shellThemeMode$ = s.use(writable<ShellThemeMode>("system"));
-            return s.h(
-              Sidebar({
-                entries: SAMPLE_ENTRIES,
-                metaMap$,
-                activeStageId$,
-                activeSceneName$,
-                filterQuery$: controls.filter,
-                backdrop$: controls.backdrop,
-                shellThemeMode$,
-                onSelectStage: (stageId, sceneName) => {
-                  controls.activeStage.set(stageId as (typeof SAMPLE_ENTRIES)[number]["id"] & never);
-                  activeSceneName$.set(sceneName ?? SAMPLE_META.get(stageId)?.scenes[0] ?? null);
-                },
-                onSelectBackdrop: (next) => controls.backdrop.set(next),
-                onSelectShellThemeMode: (mode) => {
-                  shellThemeMode$.set(mode);
-                  if (mode !== "system") {
-                    controls.theme.set(mode);
-                  }
-                },
+      render: (controls, { globals$ }) =>
+        view((s) => {
+          const shellThemeMode$ = s.use(writable<ShellThemeMode>("system"));
+          const previewTheme$ = computed<ShellTheme>(() => {
+            const mode = shellThemeMode$.get();
+            if (mode !== "system") return mode;
+            return globals$.get().theme === "dark" ? "dark" : "light";
+          });
+          return s.h(
+            ShellPreview({ theme: previewTheme$, width: "240px", height: "400px" }, () =>
+              view((vs) => {
+                const metaMap$ = vs.use(writable<ReadonlyMap<string, StageMetaState>>(SAMPLE_META));
+                const activeSceneName$ = vs.use(writable<string | null>("Overview"));
+                const activeStageId$ = computed(() => controls.activeStage.get() as string | null);
+                return vs.h(
+                  Sidebar({
+                    entries: SAMPLE_ENTRIES,
+                    metaMap$,
+                    activeStageId$,
+                    activeSceneName$,
+                    filterQuery$: controls.filter,
+                    shellThemeMode$,
+                    onSelectStage: (stageId, sceneName) => {
+                      controls.activeStage.set(stageId as (typeof SAMPLE_ENTRIES)[number]["id"] & never);
+                      activeSceneName$.set(sceneName ?? SAMPLE_META.get(stageId)?.scenes[0] ?? null);
+                    },
+                    onSelectShellThemeMode: (mode) => shellThemeMode$.set(mode),
+                  }),
+                );
               }),
-            );
-          }),
-        ),
+            ),
+          );
+        }),
     },
   },
 });

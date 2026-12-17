@@ -106,23 +106,24 @@ export default defineStage({
 
     Playground: {
       controls: {
-        theme: ctrl.select(["light", "dark"] as const, "light"),
         errorCount: ctrl.number(1, { min: 0, max: 3, step: 1 }),
         leakCount: ctrl.number(1, { min: 0, max: 3, step: 1 }),
         tracking: ctrl.select(["active", "inactive", "not-applicable"] as const, "active"),
       },
-      render: (controls) =>
-        ShellPreview({ theme: controls.theme, width: "300px" }, () =>
-          view((s) => {
-            const status$ = computed(() =>
-              makeDiagnosticsStatus({
-                errors: controls.errorCount.get(),
-                leaks: controls.leakCount.get(),
-                tracking: controls.tracking.get(),
-              }),
-            );
-            return s.h(DiagnosticsPanel({ status$ }));
-          }),
+      render: (controls, { globals$ }) =>
+        ShellPreview(
+          { theme: computed(() => (globals$.get().theme === "dark" ? "dark" : "light")), width: "300px" },
+          () =>
+            view((s) => {
+              const status$ = computed(() =>
+                makeDiagnosticsStatus({
+                  errors: controls.errorCount.get(),
+                  leaks: controls.leakCount.get(),
+                  tracking: controls.tracking.get(),
+                }),
+              );
+              return s.h(DiagnosticsPanel({ status$ }));
+            }),
         ),
     },
   },

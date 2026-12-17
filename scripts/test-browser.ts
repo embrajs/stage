@@ -73,7 +73,7 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     assert.equal(emptyReport.matched, 0);
 
     // 2. First layout ResizeObserver
-    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=FirstLayoutResize&g.styles=styled`, {
+    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=FirstLayoutResize`, {
       waitUntil: "domcontentloaded",
     });
     const measuredWidth = page.locator("[data-measured-width]");
@@ -81,8 +81,8 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     await page.waitForFunction(() => document.querySelector("[data-measured-width]")?.textContent === "200");
     assert.equal(await measuredWidth.textContent(), "200");
 
-    // 3. Shell ShadowRoot + live theme/dir/locale tools + decoupled Shell theme + Reset & Reload
-    await page.goto(`${baseUrl}?stage=dom-demo&scene=Playground&g.styles=styled&g.theme=dark&c.count=5`, {
+    // 3. Shell ShadowRoot + live theme/bg/dir/locale tools + decoupled Shell theme + Reset & Reload
+    await page.goto(`${baseUrl}?stage=dom-demo&scene=Playground&g.theme=dark&c.count=5`, {
       waitUntil: "domcontentloaded",
     });
     const frame = page.frameLocator("iframe.canvas-frame");
@@ -188,12 +188,20 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     );
     assert.equal(await frame.locator("html").evaluate((el) => el.getAttribute("data-theme")), "dark");
 
-    // Toggle Canvas theme live (no iframe reload, does NOT change Shell theme)
+    // Switch Theme live (dark -> light shares theme.css, no iframe reload, does NOT change Shell theme)
     const initialFrameSrc = await page.locator("iframe.canvas-frame").getAttribute("src");
-    await page.getByRole("button", { name: "Canvas theme" }).click();
+    await page.locator('select[aria-label="Theme"]').selectOption("light");
     await page.waitForFunction(() => !new URL(window.location.href).searchParams.has("g.theme"));
     assert.equal(await page.locator("iframe.canvas-frame").getAttribute("src"), initialFrameSrc);
     assert.equal(await frame.locator("html").evaluate((el) => el.getAttribute("data-theme")), "light");
+
+    // Toggle Background checkerboard live via backgroundTool
+    await page.getByRole("button", { name: "Background" }).click();
+    await page.waitForFunction(() => new URL(window.location.href).searchParams.get("g.bg") === "grid");
+    const gridImg = await frame.locator("body").evaluate((el) => el.style.backgroundImage);
+    assert(gridImg.includes("linear-gradient"), `Expected checkerboard grid background, got: ${gridImg}`);
+    await page.getByRole("button", { name: "Background" }).click();
+    await page.waitForFunction(() => !new URL(window.location.href).searchParams.has("g.bg"));
 
     // Toggle RTL live via dirTool
     await page.getByRole("button", { name: "Text direction" }).click();
@@ -209,8 +217,18 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     await frame.locator("[data-readout]").waitFor({ state: "visible" });
     assert.equal(await frame.locator("[data-readout]").textContent(), "Save #0 (md)");
 
+    // Self-hosted Shell/Sidebar Playground reacts live to top-bar themeTool via globals$
+    await page.goto(`${baseUrl}?stage=shell%2Fsidebar&scene=Playground&g.theme=dark`, {
+      waitUntil: "domcontentloaded",
+    });
+    await frame.locator(".shell-preview").waitFor({ state: "visible" });
+    assert.equal(await frame.locator(".shell-preview").getAttribute("data-shell-theme"), "dark");
+    await page.locator('select[aria-label="Theme"]').selectOption("light");
+    await page.waitForFunction(() => !new URL(window.location.href).searchParams.has("g.theme"));
+    assert.equal(await frame.locator(".shell-preview").getAttribute("data-shell-theme"), "light");
+
     // 4. Viewport @media consistency (375px Shell iframe vs resized standalone Canvas)
-    await page.goto(`${baseUrl}?stage=dom-demo&scene=Playground&g.styles=styled`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${baseUrl}?stage=dom-demo&scene=Playground`, { waitUntil: "domcontentloaded" });
     await frame.locator("[data-responsive-box]").waitFor({ state: "visible" });
     const fullColor = await frame.locator("[data-responsive-box]").evaluate((el) => getComputedStyle(el).color);
     assert.equal(fullColor, "rgb(21, 19, 18)");
@@ -221,7 +239,7 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     assert.equal(narrowIframeColor, "rgb(251, 74, 27)");
 
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.styles=styled`, {
+    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground`, {
       waitUntil: "domcontentloaded",
     });
     await page.locator("[data-responsive-box]").waitFor({ state: "visible" });
@@ -230,9 +248,9 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     const narrowCanvasColor = await page.locator("[data-responsive-box]").evaluate((el) => getComputedStyle(el).color);
     assert.equal(narrowCanvasColor, "rgb(251, 74, 27)");
 
-    // 5. Dev g.styles=unstyled vs g.styles=styled&g.theme=dark isolation
+    // 5. Dev g.theme=unstyled vs g.theme=dark isolation
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.styles=unstyled`, {
+    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.theme=unstyled`, {
       waitUntil: "domcontentloaded",
     });
     await page.locator("[data-readout]").waitFor({ state: "visible" });
@@ -240,11 +258,11 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
       theme: document.documentElement.getAttribute("data-theme"),
       bg: getComputedStyle(document.body).backgroundColor,
     }));
-    assert.equal(unstyledDev.theme, "light");
+    assert.equal(unstyledDev.theme, "unstyled");
     assert.notEqual(unstyledDev.bg, "rgb(21, 19, 18)");
     assert.notEqual(unstyledDev.bg, "rgb(253, 249, 245)");
 
-    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.styles=styled&g.theme=dark`, {
+    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.theme=dark`, {
       waitUntil: "domcontentloaded",
     });
     await page.locator("[data-readout]").waitFor({ state: "visible" });
@@ -264,8 +282,8 @@ async function runProdSuite(browser: Browser, baseUrl: string): Promise<void> {
   const page = await context.newPage();
 
   try {
-    // 1. Prod g.styles=unstyled vs g.styles=styled&g.theme=dark CSS isolation
-    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.styles=unstyled`, {
+    // 1. Prod g.theme=unstyled vs g.theme=dark CSS isolation
+    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.theme=unstyled`, {
       waitUntil: "domcontentloaded",
     });
     await page.locator("[data-readout]").waitFor({ state: "visible" });
@@ -274,11 +292,11 @@ async function runProdSuite(browser: Browser, baseUrl: string): Promise<void> {
       styles: document.querySelectorAll("style").length,
       links: document.querySelectorAll('link[rel="stylesheet"]').length,
     }));
-    assert.equal(unstyledProd.theme, "light");
+    assert.equal(unstyledProd.theme, "unstyled");
     assert.equal(unstyledProd.styles, 0);
     assert.equal(unstyledProd.links, 0);
 
-    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.styles=styled&g.theme=dark`, {
+    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.theme=dark`, {
       waitUntil: "domcontentloaded",
     });
     await page.locator("[data-readout]").waitFor({ state: "visible" });

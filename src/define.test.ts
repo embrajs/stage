@@ -68,43 +68,45 @@ describe("defineStage type inference & validation", () => {
     const argsRenderer: Renderer<string, "args"> = {
       mode: "args",
       mount(_container, render, ctx) {
-        const result: string = render({} as never, ctx.controls);
+        const result: string = render({} as never, ctx.controls, { globals$: ctx.globals$ });
         void result;
-        // @ts-expect-error args mode requires 2 parameters
+        // @ts-expect-error args mode requires 3 parameters
         render({} as never);
         return { dispose() {} };
       },
     };
 
     const defineArgs = createDefineStage(argsRenderer);
-    defineArgs({
+    const argsStage = defineArgs({
       scenes: {
         A: {
           controls: {
             flag: ctrl.bool(true),
           },
-          render: (args, controls) => {
+          render: (args, controls, { globals$ }) => {
             const _a: boolean = args.flag;
             const _c: Writable<boolean> = controls.flag;
-            void [_a, _c];
+            const _g: unknown = globals$.get().theme;
+            void [_a, _c, _g];
             // @ts-expect-error args is plain value, not Writable
             args.flag.set(false);
             return "ok";
           },
         },
-        B: () => "ok",
+        B: ({ globals$ }) => String(globals$.get().theme ?? "ok"),
         C: {
           // @ts-expect-error wrong return type
           render: () => 123,
         },
       },
     });
+    expect(argsStage.scenes.B.render({}, {}, { globals$: { get: () => ({ theme: "dark" }) } })).toBe("dark");
 
     const badControlsRenderer: Renderer<MountTarget, "controls"> = {
       mode: "controls",
       mount(_container, render, ctx) {
-        // @ts-expect-error controls mode takes only controls, not (args, controls)
-        return { dispose: () => void render({} as never, ctx.controls) };
+        // @ts-expect-error controls mode takes (controls, ctx), not (args, controls, ctx)
+        return { dispose: () => void render({} as never, ctx.controls, { globals$: ctx.globals$ }) };
       },
     };
     void badControlsRenderer;

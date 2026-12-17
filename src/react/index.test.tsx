@@ -1,7 +1,8 @@
-import { batch } from "@embra/reactivity";
+import { batch, writable } from "@embra/reactivity";
 import { createElement, type ReactNode, useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createControlSignals } from "../controls";
+import type { StageGlobals } from "../types";
 import { createReactRenderer, ctrl, defineStage, reactRenderer } from "./index";
 
 describe("reactRenderer", () => {
@@ -58,6 +59,7 @@ describe("reactRenderer", () => {
 
     const session = reactRenderer.mount(container, stage.scenes.Playground.render as () => ReactNode, {
       controls: bag.controls,
+      globals$: writable<StageGlobals>({}),
     });
 
     expect(reactRenderer.mode).toBe("args");
@@ -118,8 +120,10 @@ describe("reactRenderer", () => {
       throw new Error("Boom in React");
     };
 
+    const globals$ = writable<StageGlobals>({ theme: "light" });
     const session = strictRenderer.mount(container, () => createElement(Broken), {
       controls: bag.controls,
+      globals$,
     });
 
     await session.flush?.();
@@ -142,28 +146,34 @@ describe("reactRenderer", () => {
     const strictSession = strictRenderer.mount(
       strictContainer,
       (args) => createElement(StrictComp, args as { label: string }),
-      { controls: strictBag.controls },
+      { controls: strictBag.controls, globals$ },
     );
     await strictSession.flush?.();
     expect(strictContainer.textContent).toBe("Next");
     strictSession.dispose();
     strictBag.dispose();
 
-    // Also verify wrapper option wraps rendered React tree and disposing while a flush is still pending resolves waiters cleanly
+    // Also verify wrapper receives reactive globals and disposing while a flush is still pending resolves waiters cleanly
     const wrapContainer = document.createElement("div");
-    const Wrapper = ({ children }: { readonly children: ReactNode }) =>
-      createElement("section", { "data-wrapper": "true" }, children);
+    const Wrapper = ({ children, globals }: { readonly children: ReactNode; readonly globals: StageGlobals }) =>
+      createElement("section", { "data-wrapper": "true", "data-theme": String(globals.theme ?? "") }, children);
     const wrappedRenderer = createReactRenderer({ wrapper: Wrapper });
     const wrapSession = wrappedRenderer.mount(wrapContainer, () => createElement("span", null, "inside"), {
       controls: bag.controls,
+      globals$,
     });
     await wrapSession.flush?.();
+    expect(wrapContainer.querySelector('section[data-wrapper="true"]')?.getAttribute("data-theme")).toBe("light");
     expect(wrapContainer.querySelector('section[data-wrapper="true"] span')?.textContent).toBe("inside");
+    globals$.set({ theme: "dark" });
+    await wrapSession.flush?.();
+    expect(wrapContainer.querySelector('section[data-wrapper="true"]')?.getAttribute("data-theme")).toBe("dark");
     wrapSession.dispose();
 
     const container2 = document.createElement("div");
     const session2 = reactRenderer.mount(container2, () => createElement("div", null, "ok"), {
       controls: bag.controls,
+      globals$,
     });
     const pendingFlush = session2.flush?.();
     session2.dispose();

@@ -1,5 +1,6 @@
 import type { Disposer } from "@embra/disposable";
 import { createLeakTracker, type LeakTracker, type ScopeSnapshot } from "@embra/disposable/debug";
+import { writable } from "@embra/reactivity";
 import {
   type CanvasHostHandle,
   type DiscoveredStageMeta,
@@ -29,6 +30,7 @@ import type {
   StageDefinition,
   StageError,
   StageGlobalApi,
+  StageGlobals,
   StageLayout,
   StageListResult,
   StageStatus,
@@ -268,6 +270,7 @@ export async function runCanvasMode(
 
   const baselineGlobals = getBaselineGlobals(statefulTools, stageDef?.globals, activeScene?.globals);
   let globalValues: Record<string, unknown> = { ...baselineGlobals };
+  const globals$ = writable<StageGlobals>({ ...baselineGlobals });
   const canvasCtx: StageCanvasContext = {
     window: currentWindow,
     document: doc,
@@ -397,6 +400,7 @@ export async function runCanvasMode(
     try {
       session = stageDef.renderer.mount(container, activeScene.render, {
         controls: controlBag.controls,
+        globals$,
       });
       mounted = true;
       notifyStatus?.();
@@ -441,6 +445,7 @@ export async function runCanvasMode(
       preMountErrors.push({ source: "load", message });
     }
     globalValues = resolveGlobals(statefulTools, baselineGlobals, parsedNext.values);
+    globals$.set({ ...globalValues });
     await applyToolValues(globalValues, false);
     if (mounted) {
       await settle(() => session?.flush?.());
@@ -515,6 +520,7 @@ export async function runCanvasMode(
       preMountErrors.push({ source: "load", message });
     }
     globalValues = resolveGlobals(statefulTools, baselineGlobals, parsedGlobals.values);
+    globals$.set({ ...globalValues });
   }
 
   if (preMountErrors.length === 0 && options.setup) {

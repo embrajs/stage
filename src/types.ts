@@ -62,14 +62,21 @@ export type Controls<V extends ControlValues> = {
   readonly [K in keyof V]: Writable<V[K]>;
 };
 
+export type StageGlobals = Readonly<Record<string, unknown>>;
+
+export interface SceneRenderContext {
+  readonly globals$: Readable<StageGlobals>;
+}
+
 export type RendererMode = "controls" | "args";
 
 export type RenderParams<TMode extends RendererMode, V extends ControlValues> = TMode extends "args"
-  ? [args: V, controls: Controls<V>]
-  : [controls: Controls<V>];
+  ? [args: V, controls: Controls<V>, ctx: SceneRenderContext]
+  : [controls: Controls<V>, ctx: SceneRenderContext];
 
 export interface RendererContext<V extends ControlValues> {
   readonly controls: Controls<V>;
+  readonly globals$: Readable<StageGlobals>;
 }
 
 export interface RendererSession {
@@ -91,7 +98,7 @@ export interface Renderer<TOutput = unknown, TMode extends RendererMode = "contr
   ): RendererSession;
 }
 
-export type SceneFunction<TOutput> = () => TOutput;
+export type SceneFunction<TOutput> = (ctx: SceneRenderContext) => TOutput;
 
 export interface SceneObject<
   TOutput = unknown,
@@ -221,7 +228,7 @@ export interface StageTool<T = any> {
   readonly initial?: T;
   readonly parse?: (raw: unknown) => { readonly ok: true; readonly value: T } | { readonly ok: false };
   readonly serialize?: (value: T) => string;
-  readonly reload?: boolean;
+  readonly reload?: boolean | ((from: T, to: T) => boolean);
   readonly apply?: (value: T, ctx: ToolCanvasContext) => SetupResult;
   readonly render: (ctx: ToolShellContext<T>) => ToolRenderResult;
 }

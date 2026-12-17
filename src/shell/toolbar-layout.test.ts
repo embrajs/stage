@@ -2,7 +2,7 @@ import { el, mount } from "@embra/dom";
 import { computed, flush, type Readable, writable } from "@embra/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineTool } from "../globals";
-import { dirTool, stylesTool, themeTool, viewportTool } from "../tools/index";
+import { backgroundTool, dirTool, themeTool, viewportTool } from "../tools/index";
 import type { StageStatus, StageTool, ToolShellContext } from "../types";
 import { createToolUi } from "./tool-ui";
 import { Toolbar } from "./toolbar.view";
@@ -151,11 +151,15 @@ describe("Toolbar responsive compact & overflow menu integration", () => {
       toolbar: {
         start: [
           [
-            stylesTool([
+            themeTool([
+              { id: "light", label: "Light" },
+              { id: "dark", label: "Dark" },
               { id: "unstyled", label: "Unstyled" },
-              { id: "styled", label: "Styled" },
             ]),
-            themeTool(),
+            backgroundTool([
+              { id: "default", label: "Default" },
+              { id: "grid", label: "Grid", grid: true },
+            ]),
           ],
           [dirTool()],
         ],
@@ -185,8 +189,8 @@ describe("Toolbar responsive compact & overflow menu integration", () => {
       if (id === "viewport") {
         return node.querySelector("select") ? 130 : 250;
       }
-      if (id === "styles") return 80;
-      if (id === "theme") return 28;
+      if (id === "theme") return 80;
+      if (id === "bg") return 28;
       if (id === "dir") return 44;
       if (id === "extra") return 64;
       return 0;

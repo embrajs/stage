@@ -26,7 +26,6 @@ export const SHELL_STYLES = `
   --st-fill: var(--gray-3);
   --st-fill-hover: var(--gray-4);
   --st-well: var(--gray-3);
-  --st-canvas-bg: #ffffff;
   --st-border: var(--gray-6);
   --st-border-strong: var(--gray-8);
   --st-text: var(--gray-12);
@@ -38,7 +37,6 @@ export const SHELL_STYLES = `
   --st-error-bg: rgba(251, 74, 27, 0.06);
   --st-error-border: rgba(251, 74, 27, 0.24);
   --st-error-text: #9a2b14;
-  --st-grid-tint: rgba(0, 0, 0, 0.05);
   color-scheme: light;
 }
 
@@ -67,7 +65,6 @@ export const SHELL_STYLES = `
   --st-fill: var(--gray-3);
   --st-fill-hover: var(--gray-4);
   --st-well: var(--gray-1);
-  --st-canvas-bg: #161616;
   --st-border: var(--gray-6);
   --st-border-strong: var(--gray-8);
   --st-text: var(--gray-12);
@@ -79,7 +76,6 @@ export const SHELL_STYLES = `
   --st-error-bg: rgba(251, 74, 27, 0.10);
   --st-error-border: rgba(251, 74, 27, 0.30);
   --st-error-text: #ffb8a8;
-  --st-grid-tint: rgba(255, 255, 255, 0.06);
   color-scheme: dark;
 }
 
@@ -406,8 +402,7 @@ a:focus-visible {
   height: 40px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  justify-content: flex-start;
   padding: 0 var(--space-3);
   border-top: 1px solid var(--st-border);
   flex-shrink: 0;
@@ -776,31 +771,12 @@ a:focus-visible {
   display: flex;
   flex-direction: row;
   align-items: stretch;
-  background: var(--st-canvas-bg);
+  background: #ffffff;
   border: 1px solid var(--st-border);
   border-radius: var(--radius-sm);
   overflow: hidden;
   max-width: 100%;
   max-height: 100%;
-}
-
-.frame-shell[data-backdrop="light"] {
-  background: #ffffff;
-}
-
-.frame-shell[data-backdrop="dark"] {
-  background: #161616;
-}
-
-.frame-shell[data-backdrop="grid"] {
-  background-color: var(--st-canvas-bg);
-  background-image:
-    linear-gradient(45deg, var(--st-grid-tint) 25%, transparent 25%),
-    linear-gradient(-45deg, var(--st-grid-tint) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, var(--st-grid-tint) 75%),
-    linear-gradient(-45deg, transparent 75%, var(--st-grid-tint) 75%);
-  background-size: 16px 16px;
-  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
 
 .canvas-area[data-full="true"] .frame-shell {

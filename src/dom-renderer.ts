@@ -13,7 +13,7 @@ export const domRenderer: Renderer<MountTarget, "controls"> = {
     render: (...args: RenderParams<"controls", V>) => MountTarget,
     ctx: RendererContext<V>,
   ): RendererSession {
-    const target = render(ctx.controls);
+    const target = render(ctx.controls, { globals$: ctx.globals$ });
     const cleanup = mount(container, target);
     return {
       dispose() {

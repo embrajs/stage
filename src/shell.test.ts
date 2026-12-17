@@ -6,7 +6,7 @@ import { ctrl } from "./controls";
 import { defineTool } from "./globals";
 import { createStage } from "./index";
 import { runShellMode } from "./shell";
-import { dirTool, stylesTool, themeTool, viewportTool } from "./tools/index";
+import { backgroundTool, dirTool, themeTool, viewportTool } from "./tools/index";
 import type { CreateStageOptions, StageStatus } from "./types";
 import { normalizeStageEntries, parseStageUrl } from "./url";
 
@@ -106,7 +106,7 @@ describe("shell UI & createStage", () => {
 
   it("mounts ShadowRoot UI, reconciles controls & globals, handles toolbar slots, sidebar footer, resize, diagnostics, and Copy for Agent", async () => {
     const { win, target, replaceState, writeText, mql } = createShellWindow(
-      "?stage=button&scene=Playground&g.styles=styled&g.theme=dark&w=375&h=667&c.label=FromUrl&c.stale=bad",
+      "?stage=button&scene=Playground&g.theme=dark&g.bg=grid&w=375&h=667&c.label=FromUrl&c.stale=bad",
     );
 
     const schema = {
@@ -136,6 +136,7 @@ describe("shell UI & createStage", () => {
     });
     const emptyTool = defineTool({ id: "empty", render: () => null });
 
+    const loadThemeCss = vi.fn(async () => {});
     const options: CreateStageOptions = {
       target,
       root: "stages",
@@ -148,11 +149,15 @@ describe("shell UI & createStage", () => {
       toolbar: {
         start: [
           [
-            stylesTool([
+            themeTool([
+              { id: "light", label: "Light", load: loadThemeCss },
+              { id: "dark", label: "Dark", load: loadThemeCss },
               { id: "unstyled", label: "Unstyled" },
-              { id: "styled", label: "Styled" },
             ]),
-            themeTool(),
+            backgroundTool([
+              { id: "default", label: "Default" },
+              { id: "grid", label: "Grid", grid: true },
+            ]),
           ],
           [emptyTool],
           [dirTool()],
@@ -173,8 +178,8 @@ describe("shell UI & createStage", () => {
     const iframe = shadow.querySelector("iframe") as HTMLIFrameElement;
     expect(iframe.getAttribute("src")).toContain("stage=button");
     expect(iframe.getAttribute("src")).toContain("embedded=1");
-    expect(iframe.getAttribute("src")).toContain("g.styles=styled");
     expect(iframe.getAttribute("src")).toContain("g.theme=dark");
+    expect(iframe.getAttribute("src")).toContain("g.bg=grid");
 
     // Extract active frameId and simulate Canvas onCanvasReady handshake
     const srcUrl1 = new URL(iframe.getAttribute("src") ?? "");
@@ -185,7 +190,7 @@ describe("shell UI & createStage", () => {
     let currentStatus: StageStatus = {
       stage: "button",
       scene: "Playground",
-      globals: { styles: "styled", theme: "dark", dir: "ltr" },
+      globals: { theme: "dark", bg: "grid", dir: "ltr" },
       viewport: { width: 375, height: 600 },
       mounted: true,
       controls: { label: "FromUrl", disabled: false, count: 0, plainNum: 1, size: "md" },
@@ -250,18 +255,25 @@ describe("shell UI & createStage", () => {
       plainNum: 1,
       size: "md",
     });
-    expect(readyResult.globals).toEqual({ styles: "styled", theme: "dark", dir: "ltr" });
+    expect(readyResult.globals).toEqual({ theme: "dark", bg: "grid", dir: "ltr" });
     expect(replaceState).toHaveBeenCalled();
 
-    // Live themeTool toggle pushes setGlobals WITHOUT reloading iframe and does NOT change Shell theme
+    // Live themeTool switch (dark -> light with shared load) pushes setGlobals WITHOUT reloading iframe and does NOT change Shell theme
     const shellEl = shadow.querySelector(".shell");
     expect(shellEl?.getAttribute("data-shell-theme")).toBe("light");
-    const canvasThemeBtn = shadow.querySelector('button[aria-label="Canvas theme"]') as HTMLButtonElement;
-    canvasThemeBtn.click();
+    const themeSelect = shadow.querySelector('select[aria-label="Theme"]') as HTMLSelectElement;
+    themeSelect.value = "light";
+    themeSelect.dispatchEvent(new Event("change"));
     await new Promise((r) => setTimeout(r, 10));
-    expect(handle1.setGlobals).toHaveBeenCalledWith({ styles: "styled", theme: "light", dir: "ltr" });
+    expect(handle1.setGlobals).toHaveBeenCalledWith({ theme: "light", bg: "grid", dir: "ltr" });
     expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("frame")).toBe(frameId1);
     expect(shellEl?.getAttribute("data-shell-theme")).toBe("light");
+
+    // Background grid toggle updates bg live
+    const bgBtn = shadow.querySelector('button[aria-label="Background"]') as HTMLButtonElement;
+    bgBtn.click();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(handle1.setGlobals).toHaveBeenCalledWith({ theme: "light", bg: "default", dir: "ltr" });
 
     // ToolShellContext helpers (getGlobal, setGlobal edge cases, reset)
     expect(toolCtxBox.current?.getGlobal("theme")).toBe("light");
@@ -300,24 +312,15 @@ describe("shell UI & createStage", () => {
     rangeInput.value = "6";
     rangeInput.dispatchEvent(new Event("input"));
 
-    const stylesSelect = shadow.querySelector('select[aria-label="Styles"]') as HTMLSelectElement;
-    const backdropSelect = shadow.querySelector('select[aria-label="Canvas backdrop"]') as HTMLSelectElement;
     const ctrlSelect = shadow.querySelector(".controls-grid select") as HTMLSelectElement;
     vi.spyOn(ctrlSelect, "value", "get").mockReturnValueOnce("99");
     ctrlSelect.dispatchEvent(new Event("change"));
     ctrlSelect.value = "2"; // "lg"
     ctrlSelect.dispatchEvent(new Event("change"));
 
-    // Sidebar footer controls: Canvas backdrop & Shell theme (system/light/dark)
+    // Sidebar footer controls: Shell theme only (system/light/dark)
     expect(shadow.querySelector(".sidebar-footer")).not.toBeNull();
-    backdropSelect.value = "dark";
-    backdropSelect.dispatchEvent(new Event("change"));
-    flush();
-    expect(shadow.querySelector(".frame-shell")?.getAttribute("data-backdrop")).toBe("dark");
-    backdropSelect.value = "grid";
-    backdropSelect.dispatchEvent(new Event("change"));
-    flush();
-    expect(shadow.querySelector(".frame-shell")?.getAttribute("data-backdrop")).toBe("grid");
+    expect(shadow.querySelector('select[aria-label="Canvas backdrop"]')).toBeNull();
 
     // System prefers-color-scheme updates shellTheme when mode is "system"
     mql.trigger(true);
@@ -432,7 +435,7 @@ describe("shell UI & createStage", () => {
     await new Promise((r) => setTimeout(r, 1250));
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText.mock.calls[0][0]).toContain("Stage/Scene: button/Playground");
-    expect(writeText.mock.calls[0][0]).toContain('Globals: {"styles":"styled","theme":"dark","dir":"ltr"}');
+    expect(writeText.mock.calls[0][0]).toContain('Globals: {"theme":"dark","bg":"default","dir":"ltr"}');
     expect(writeText.mock.calls[0][0]).not.toContain("embedded=1");
     expect(findBtn("Copy for Agent").textContent).toBe("Copy for Agent");
 
@@ -560,11 +563,11 @@ describe("shell UI & createStage", () => {
     dirBtn.click(); // rtl -> ltr (resolves immediately)
     dirBtn.click(); // ltr -> rtl (stays pending)
 
-    // Switch reload:true styles tool -> reloads iframe with new frameId, stale channel1 & pending setGlobals ignored
-    stylesSelect.value = "styled";
-    stylesSelect.dispatchEvent(new Event("change")); // same value no-op
-    stylesSelect.value = "unstyled";
-    stylesSelect.dispatchEvent(new Event("change"));
+    // Switch conditional-reload themeTool (dark -> unstyled) -> reloads iframe with new frameId, stale channel1 & pending setGlobals ignored
+    themeSelect.value = "dark";
+    themeSelect.dispatchEvent(new Event("change")); // same value no-op
+    themeSelect.value = "unstyled";
+    themeSelect.dispatchEvent(new Event("change"));
     flush();
     const frameId2 = new URL(iframe.getAttribute("src") ?? "").searchParams.get("frame") ?? "";
     expect(frameId2).not.toBe(frameIdCur);
@@ -608,15 +611,16 @@ describe("shell UI & createStage", () => {
   });
 
   it("handles persisted preferences, storage failures, resetGlobal, empty catalog, and check/canvas dispatch", async () => {
-    // 1. Valid stored prefs + explicit reset of a stateful tool
+    // 1. Valid stored prefs + explicit reset of a stateful tool (including boolean reload: true)
     const validStorage = createMockStorage({
-      "@embra/stage:prefs": JSON.stringify({ shellThemeMode: "dark", backdrop: "grid" }),
+      "@embra/stage:prefs": JSON.stringify({ shellThemeMode: "dark" }),
     });
     const prefWin = createShellWindow("?g.theme=dark", { storage: validStorage });
     let resetTheme!: () => void;
     const resettableTheme = defineTool({
       id: "theme",
       initial: "light",
+      reload: true,
       render: (ctx) => {
         resetTheme = ctx.reset;
         return null;
@@ -632,7 +636,6 @@ describe("shell UI & createStage", () => {
       prefWin.win,
     )) as Awaited<ReturnType<typeof createStage>> & { dispose(): void };
     expect(prefWin.target.shadowRoot?.querySelector(".shell")?.getAttribute("data-shell-theme")).toBe("dark");
-    expect(prefWin.target.shadowRoot?.querySelector(".frame-shell")?.getAttribute("data-backdrop")).toBe("grid");
     const prefIframe = prefWin.target.shadowRoot?.querySelector("iframe") as HTMLIFrameElement | null;
     expect(prefIframe?.style.width).toBe("640px");
     resetTheme();
@@ -641,7 +644,7 @@ describe("shell UI & createStage", () => {
 
     // 2. Invalid stored prefs JSON & invalid enum values & throwing storage
     const badEnumStorage = createMockStorage({
-      "@embra/stage:prefs": JSON.stringify({ shellThemeMode: "neon", backdrop: "rainbow" }),
+      "@embra/stage:prefs": JSON.stringify({ shellThemeMode: "neon" }),
     });
     const badEnumWin = createShellWindow("", { storage: badEnumStorage });
     const badEnumApi = (await createStage({ target: badEnumWin.target, stages: {} }, badEnumWin.win)) as Awaited<

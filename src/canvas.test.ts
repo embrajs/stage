@@ -6,7 +6,7 @@ import { runCanvasMode } from "./canvas";
 import { ctrl } from "./controls";
 import { defineStage } from "./dom-renderer";
 import { defineTool } from "./globals";
-import { stylesTool, themeTool } from "./tools/index";
+import { backgroundTool, themeTool } from "./tools/index";
 import type { CreateStageOptions, Renderer, StageStatus } from "./types";
 import { normalizeStageEntries, parseStageUrl } from "./url";
 
@@ -153,7 +153,7 @@ describe("canvas runtime", () => {
   });
 
   it("mounts standalone canvas with setup, tool globals, inherited layout, URL controls, leak detection, and remount", async () => {
-    const win = createTestWindow("?canvas=1&stage=button&scene=Playground&g.styles=styled&g.theme=dark&c.label=World");
+    const win = createTestWindow("?canvas=1&stage=button&scene=Playground&g.theme=dark&g.bg=grid&c.label=World");
     const target = win.document.createElement("div");
     win.document.body.appendChild(target);
 
@@ -194,11 +194,12 @@ describe("canvas runtime", () => {
       },
       toolbar: {
         start: [
-          stylesTool([
+          themeTool([
+            { id: "light", label: "Light", load: styleLoad },
+            { id: "dark", label: "Dark", load: styleLoad },
             { id: "unstyled", label: "Unstyled" },
-            { id: "styled", label: "Styled", load: styleLoad },
           ]),
-          themeTool(),
+          backgroundTool(),
         ],
       },
     };
@@ -221,7 +222,7 @@ describe("canvas runtime", () => {
 
     const st1 = await api.status();
     expect(st1.mounted).toBe(true);
-    expect(st1.globals).toEqual({ styles: "styled", theme: "dark" });
+    expect(st1.globals).toEqual({ theme: "dark", bg: "grid" });
     expect(st1.controls).toEqual({ label: "World", leak: false });
     expect(st1.leakTracking).toBe("active");
     expect(st1.leakCount).toBeNull();
@@ -445,20 +446,20 @@ describe("canvas runtime", () => {
     );
 
     // 2. Invalid URL global value
-    const winGlobalErr = createTestWindow("?canvas=1&stage=a&g.styles=missing");
+    const winGlobalErr = createTestWindow("?canvas=1&stage=a&g.theme=missing");
     const target2 = winGlobalErr.document.createElement("div");
     const api2 = await runCanvasMode(
       {
         target: target2,
         stages: { "./a.stage.ts": async () => ({ default: validStage }) },
-        toolbar: { start: [stylesTool([{ id: "styled", label: "Styled" }])] },
+        toolbar: { start: [themeTool([{ id: "styled", label: "Styled" }])] },
       },
       normalizeStageEntries({ "./a.stage.ts": async () => ({ default: validStage }) }),
       parseStageUrl(winGlobalErr.location.search),
       { list: vi.fn(), check: vi.fn() },
       winGlobalErr,
     );
-    expect((await api2.status()).errors[0].message).toContain('Invalid value "missing" for global "styles"');
+    expect((await api2.status()).errors[0].message).toContain('Invalid value "missing" for global "theme"');
     expect((await api2.set(null)).errors.length).toBeGreaterThan(0);
     expect((await api2.mount()).errors.length).toBeGreaterThan(0);
 
@@ -479,14 +480,14 @@ describe("canvas runtime", () => {
     );
     expect((await apiSetupErr.status()).errors[0].message).toContain("setup boom");
 
-    const winToolLoadErr = createTestWindow("?canvas=1&stage=a&g.styles=broken");
+    const winToolLoadErr = createTestWindow("?canvas=1&stage=a&g.theme=broken");
     const api3 = await runCanvasMode(
       {
         target: winToolLoadErr.document.createElement("div"),
         stages: { "./a.stage.ts": async () => ({ default: validStage }) },
         toolbar: {
           start: [
-            stylesTool([
+            themeTool([
               {
                 id: "broken",
                 label: "Broken",
