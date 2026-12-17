@@ -143,6 +143,34 @@ a:focus-visible {
   outline-offset: -1px;
 }
 
+/* Icons */
+${STAGE_ICON_STYLES}
+
+.st-icon {
+  display: inline-block;
+  font-size: 14px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.st-icon-raw {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.st-icon-raw svg,
+.st-icon-img {
+  width: 14px;
+  height: 14px;
+  display: block;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
 /* Sidebar */
 .sidebar {
   grid-column: 1;
@@ -203,7 +231,7 @@ a:focus-visible {
 
 .sidebar-search {
   position: relative;
-  margin: 0 var(--space-3) var(--space-2);
+  margin: 2px var(--space-3) var(--space-2);
   flex-shrink: 0;
 }
 
@@ -217,6 +245,10 @@ a:focus-visible {
   pointer-events: none;
 }
 
+.search-icon .st-icon {
+  font-size: 13px;
+}
+
 .filter-input {
   width: 100%;
   height: 28px;
@@ -226,7 +258,7 @@ a:focus-visible {
   background: var(--st-fill);
   color: var(--st-text);
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 16px;
   transition: background-color 120ms ease, border-color 120ms ease;
 }
@@ -249,81 +281,96 @@ a:focus-visible {
 .tree {
   flex: 1;
   overflow-y: auto;
-  padding: 0 var(--space-2) var(--space-3);
+  padding: 6px var(--space-3) var(--space-3);
 }
 
 .tree-folder {
-  margin-top: var(--space-4);
+  margin-top: 14px;
 }
 
 .tree-folder:first-child {
-  margin-top: var(--space-1);
+  margin-top: 2px;
+}
+
+.tree-folder-items .tree-folder {
+  margin-top: 6px;
+  padding-left: var(--space-3);
 }
 
 .tree-folder > summary {
   list-style: none;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-1);
   cursor: pointer;
-  height: 24px;
-  padding: 0 var(--space-2);
+  height: 22px;
+  padding: 0 6px;
+  margin-bottom: 2px;
   border-radius: var(--radius-sm);
-  color: var(--st-text-muted);
-  font-size: 11px;
+  color: var(--gray-9);
+  font-size: 10.5px;
   line-height: 16px;
-  font-weight: 500;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   user-select: none;
+  transition: color 100ms ease;
 }
 
 .tree-folder > summary::-webkit-details-marker {
   display: none;
 }
 
-.tree-folder > summary::before {
-  content: "";
-  width: 0;
-  height: 0;
-  border-top: 3px solid transparent;
-  border-bottom: 3px solid transparent;
-  border-left: 4px solid var(--st-text-muted);
-  transition: transform 120ms ease;
-  flex-shrink: 0;
+.tree-folder-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
-.tree-folder[open] > summary::before {
+.tree-folder-chevron {
+  font-size: 12px;
+  color: var(--gray-9);
+  opacity: 0;
   transform: rotate(90deg);
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+
+.tree-folder > summary:hover .tree-folder-chevron,
+.tree-folder > summary:focus-visible .tree-folder-chevron {
+  opacity: 0.8;
+}
+
+.tree-folder:not([open]) > summary .tree-folder-chevron {
+  opacity: 0.8;
+  transform: rotate(0deg);
 }
 
 .tree-folder > summary:hover {
-  color: var(--st-text);
-}
-
-.tree-folder-items {
-  padding-left: var(--space-1);
+  color: var(--st-text-secondary);
 }
 
 .tree-stage {
-  margin: 2px 0;
+  margin: 1px 0;
 }
 
 .tree-stage-btn {
   width: 100%;
-  min-height: 28px;
+  height: 28px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
+  gap: 6px;
+  padding: 0 6px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--st-text-secondary);
+  color: color-mix(in srgb, var(--st-text) 82%, var(--st-surface));
   font: inherit;
   font-size: 13px;
   line-height: 18px;
+  font-weight: 450;
+  letter-spacing: -0.01em;
   text-align: left;
   cursor: pointer;
   transition: background-color 100ms ease, color 100ms ease;
@@ -336,53 +383,110 @@ a:focus-visible {
 
 .tree-stage-btn[data-active="true"] {
   color: var(--st-text);
-  font-weight: 500;
+  font-weight: 550;
 }
 
-.tree-stage-btn[data-has-scenes="true"]::after {
-  content: "";
-  width: 0;
-  height: 0;
-  border-top: 3px solid transparent;
-  border-bottom: 3px solid transparent;
-  border-left: 4px solid var(--st-text-muted);
-  transition: transform 120ms ease;
-  flex-shrink: 0;
+.tree-stage-btn[data-active="true"][data-open="false"] {
+  background: var(--st-fill-hover);
 }
 
-.tree-stage-btn[data-has-scenes="true"][data-open="true"]::after {
+.tree-stage-chevron {
+  width: 11px;
+  height: 11px;
+  font-size: 11px;
+  color: var(--gray-8);
+  transition: transform 120ms ease, color 100ms ease, opacity 120ms ease;
+}
+
+.tree-stage-btn[data-has-scenes="false"] .tree-stage-chevron {
+  opacity: 0;
+}
+
+.tree-stage-btn[data-has-scenes="true"][data-open="true"] .tree-stage-chevron {
   transform: rotate(90deg);
+  color: var(--gray-9);
+}
+
+.tree-stage-btn:hover .tree-stage-chevron {
+  color: var(--st-text-muted);
+}
+
+.tree-stage-icon {
+  width: 14px;
+  height: 14px;
+  font-size: 13.5px;
+  color: var(--gray-9);
+  transition: color 100ms ease;
+}
+
+.tree-stage-btn:hover .tree-stage-icon {
+  color: var(--st-text-secondary);
+}
+
+.tree-stage-btn[data-active="true"] .tree-stage-icon {
+  color: var(--st-text);
+}
+
+.tree-stage-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
 }
 
 .tree-scenes {
   display: flex;
   flex-direction: column;
-  padding-left: var(--space-2);
-  margin: 2px 0 var(--space-1) var(--space-2);
-  gap: 2px;
-  border-left: 1px solid var(--st-border);
+  padding-left: 10px;
+  margin: 2px 0 var(--space-1) 11px;
+  gap: 1px;
+  border-left: 1px solid var(--gray-5);
 }
 
 .tree-scene-btn {
-  position: relative;
   width: 100%;
-  min-height: 24px;
-  padding: var(--space-1) var(--space-2);
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--st-text-muted);
+  color: color-mix(in srgb, var(--st-text) 82%, var(--st-surface));
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 16px;
+  letter-spacing: -0.008em;
   text-align: left;
   cursor: pointer;
   transition: background-color 100ms ease, color 100ms ease;
 }
 
+.tree-scene-icon {
+  width: 12px;
+  height: 12px;
+  font-size: 12px;
+  color: var(--gray-8);
+  transition: color 100ms ease;
+}
+
+.tree-scene-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
 .tree-scene-btn:hover {
   color: var(--st-text);
   background: var(--st-fill);
+}
+
+.tree-scene-btn:hover .tree-scene-icon {
+  color: var(--st-text-secondary);
 }
 
 .tree-scene-btn[data-active="true"] {
@@ -391,15 +495,8 @@ a:focus-visible {
   font-weight: 500;
 }
 
-.tree-scene-btn[data-active="true"]::before {
-  content: "";
-  position: absolute;
-  left: -9px;
-  top: 5px;
-  bottom: 5px;
-  width: 2px;
-  border-radius: var(--radius-full);
-  background: var(--st-accent);
+.tree-scene-btn[data-active="true"] .tree-scene-icon {
+  color: var(--st-accent);
 }
 
 .tree-empty {
@@ -419,6 +516,10 @@ a:focus-visible {
   padding: 0 var(--space-3);
   border-top: 1px solid var(--st-border);
   flex-shrink: 0;
+}
+
+.sidebar-footer .btn-icon {
+  margin-right: -7px;
 }
 
 .stage-credit {
@@ -1298,31 +1399,4 @@ a:focus-visible {
   line-height: 18px;
   white-space: pre-wrap;
 }
-
-.st-icon {
-  display: inline-block;
-  font-size: 14px;
-  line-height: 1;
-  flex-shrink: 0;
-}
-
-.st-icon-raw {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-}
-
-.st-icon-raw svg,
-.st-icon-img {
-  width: 14px;
-  height: 14px;
-  display: block;
-  object-fit: contain;
-  flex-shrink: 0;
-}
-
-${STAGE_ICON_STYLES}
 `;

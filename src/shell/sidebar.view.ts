@@ -203,7 +203,15 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
                 },
               },
             },
-            labelText$,
+            el("span", {
+              className: "tree-stage-chevron st-icon i-lucide-chevron-right",
+              attrs: { "aria-hidden": "true" },
+            }),
+            el("span", {
+              className: "tree-stage-icon st-icon i-lucide-box",
+              attrs: { "aria-hidden": "true" },
+            }),
+            ns.h("span", { className: "tree-stage-label" }, labelText$),
           ),
           ns.h(
             when(isOpen$, (ws) =>
@@ -230,7 +238,11 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
                           },
                           on: { click: () => props.onSelectStage(entry.id, sceneName$.get()) },
                         },
-                        sceneName$,
+                        el("span", {
+                          className: "tree-scene-icon st-icon i-lucide-bookmark",
+                          attrs: { "aria-hidden": "true" },
+                        }),
+                        rs.h("span", { className: "tree-scene-label" }, sceneName$),
                       ),
                   ),
                 ),
@@ -248,7 +260,15 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
         { className: "tree-folder", open: true },
         fs.h(
           "summary",
-          derived(folder$, (f) => f.name),
+          fs.h(
+            "span",
+            { className: "tree-folder-label" },
+            derived(folder$, (f) => f.name),
+          ),
+          el("span", {
+            className: "tree-folder-chevron st-icon i-lucide-chevron-right",
+            attrs: { "aria-hidden": "true" },
+          }),
         ),
         fs.h(
           "div",
