@@ -96,25 +96,24 @@
           </h2>
           <ul>
             <li>
-              <strong>Zero CLI, pure browser ESM</strong>: Plugs directly into your existing bundler (such as Vite) with
-              a single entry point and <code>&quot;sideEffects&quot;: false</code>.
+              <strong>Agent-first verification loop</strong>: Agents can mount, exercise, and tear down components in a
+              real browser to verify runtime behavior and catch resource leaks.
             </li>
             <li>
-              <strong>Isolated Shell &amp; Canvas</strong>: Shell UI renders inside a <code>ShadowRoot</code> with
-              inline styles and zero user module execution; scenes mount inside an isolated same-origin iframe or
-              standalone <code>?canvas=1</code> viewport.
+              <strong>Effortless human-to-agent handoff</strong>: Review UI visually, tweak state or viewport live, and
+              pass the exact repro context back to an agent in one click.
             </li>
             <li>
-              <strong>First-class <code>@embra/dom</code> &amp; React support</strong>: Fine-grained
-              <code>Writable</code> control signals for <code>@embra/dom</code>, batched <code>args</code> + controlled
-              writeback for React (<code>@embra/stage/react</code>), and <code>createDefineStage(renderer)</code> for
-              custom frameworks.
+              <strong>True style and viewport isolation</strong>: Workbench chrome never bleeds into your components,
+              and scenes render in real document viewports so media queries and unstyled checks stay accurate.
             </li>
             <li>
-              <strong>Built-in agent verification</strong>: Run <code>?check=1</code> or
-              <code>window.__EMBRA_STAGE__</code> to capture runtime errors, unhandled rejections,
-              <code>ResizeObserver</code> first-layout behavior, and <code>@embra/disposable</code> scope leaks across
-              dev and production builds.
+              <strong>Framework-agnostic by design</strong>: Works with <code>@embra/dom</code>, React, or custom
+              renderers side by side in the same workbench.
+            </li>
+            <li>
+              <strong>Fits your existing dev setup</strong>: Mounts in any plain HTML page to reuse your own dev server,
+              CSS pipeline, and HMR with no second build system.
             </li>
           </ul>
           <h2 id="install" class="tsd-anchor-link">
@@ -138,10 +137,21 @@
               <tr>
                 <td><code>@embra/stage</code></td>
                 <td>
-                  <code>createStage</code>, <code>defineStage</code>, <code>createDefineStage</code>, <code>ctrl</code>,
-                  <code>domRenderer</code>, <code>isStageDefinition</code>
+                  <code>createStageApp</code>, <code>defineStage</code>, <code>createDefineStage</code>,
+                  <code>defineTool</code>, <code>ctrl</code>, <code>domRenderer</code>, <code>isStageDefinition</code>
                 </td>
-                <td>Core browser runtime + <code>@embra/dom</code> renderer</td>
+                <td>
+                  Core browser runtime + DOM renderer (native Node / <code>{ el, dispose }</code> /
+                  <code>@embra/dom</code> View)
+                </td>
+              </tr>
+              <tr>
+                <td><code>@embra/stage/tools</code></td>
+                <td>
+                  <code>themeTool</code>, <code>backgroundTool</code>, <code>dirTool</code>, <code>localeTool</code>,
+                  <code>viewportTool</code>
+                </td>
+                <td>Built-in tree-shakable toolbar slot plugins</td>
               </tr>
               <tr>
                 <td><code>@embra/stage/react</code></td>
@@ -158,62 +168,312 @@
               ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
             >
           </h2>
-          <h3 id="1-host-entry-" class="tsd-anchor-link">
-            1. Host Entry (<code>stage.html</code> + <code>stage.ts</code>)<a
-              href="#1-host-entry-"
+          <p>
+            Start by setting up a standalone workbench inside <code>stages/</code> (<code>stages/index.html</code> +
+            <code>stages/main.ts</code>), then add minimal <code>*.stage.ts</code> files for your components.
+          </p>
+          <h3 id="1-workbench-entry-" class="tsd-anchor-link">
+            1. Workbench Entry (<code>stages/index.html</code> + <code>stages/main.ts</code>)<a
+              href="#1-workbench-entry-"
               aria-label="Permalink"
               class="tsd-anchor-icon"
               ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
             >
           </h3>
           <pre
-          ><code class="html"><span class="hl-4">&lt;!</span><span class="hl-5">doctype</span><span class="hl-1"> </span><span class="hl-6">html</span><span class="hl-4">&gt;</span><br/><span class="hl-4">&lt;</span><span class="hl-5">html</span><span class="hl-1"> </span><span class="hl-6">lang</span><span class="hl-1">=</span><span class="hl-7">&quot;en&quot;</span><span class="hl-4">&gt;</span><br/><span class="hl-1">  </span><span class="hl-4">&lt;</span><span class="hl-5">body</span><span class="hl-4">&gt;</span><br/><span class="hl-1">    </span><span class="hl-4">&lt;</span><span class="hl-5">div</span><span class="hl-1"> </span><span class="hl-6">id</span><span class="hl-1">=</span><span class="hl-7">&quot;app&quot;</span><span class="hl-4">&gt;&lt;/</span><span class="hl-5">div</span><span class="hl-4">&gt;</span><br/><span class="hl-1">    </span><span class="hl-4">&lt;</span><span class="hl-5">script</span><span class="hl-8"> </span><span class="hl-6">type</span><span class="hl-8">=</span><span class="hl-7">&quot;module&quot;</span><span class="hl-8"> </span><span class="hl-6">src</span><span class="hl-8">=</span><span class="hl-7">&quot;/stage.ts&quot;</span><span class="hl-4">&gt;&lt;/</span><span class="hl-5">script</span><span class="hl-4">&gt;</span><br/><span class="hl-1">  </span><span class="hl-4">&lt;/</span><span class="hl-5">body</span><span class="hl-4">&gt;</span><br/><span class="hl-4">&lt;/</span><span class="hl-5">html</span><span class="hl-4">&gt;</span>
+          ><code class="html"><span class="hl-4">&lt;!</span><span class="hl-5">doctype</span><span class="hl-1"> </span><span class="hl-6">html</span><span class="hl-4">&gt;</span><br/><span class="hl-4">&lt;</span><span class="hl-5">html</span><span class="hl-1"> </span><span class="hl-6">lang</span><span class="hl-1">=</span><span class="hl-7">&quot;en&quot;</span><span class="hl-4">&gt;</span><br/><span class="hl-1">  </span><span class="hl-4">&lt;</span><span class="hl-5">body</span><span class="hl-4">&gt;</span><br/><span class="hl-1">    </span><span class="hl-4">&lt;</span><span class="hl-5">div</span><span class="hl-1"> </span><span class="hl-6">id</span><span class="hl-1">=</span><span class="hl-7">&quot;app&quot;</span><span class="hl-4">&gt;&lt;/</span><span class="hl-5">div</span><span class="hl-4">&gt;</span><br/><span class="hl-1">    </span><span class="hl-4">&lt;</span><span class="hl-5">script</span><span class="hl-8"> </span><span class="hl-6">type</span><span class="hl-8">=</span><span class="hl-7">&quot;module&quot;</span><span class="hl-8"> </span><span class="hl-6">src</span><span class="hl-8">=</span><span class="hl-7">&quot;./main.ts&quot;</span><span class="hl-4">&gt;&lt;/</span><span class="hl-5">script</span><span class="hl-4">&gt;</span><br/><span class="hl-1">  </span><span class="hl-4">&lt;/</span><span class="hl-5">body</span><span class="hl-4">&gt;</span><br/><span class="hl-4">&lt;/</span><span class="hl-5">html</span><span class="hl-4">&gt;</span>
 </code><button type="button">Copy</button></pre>
 
           <pre
-          ><code class="ts"><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">createStage</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@embra/stage&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-0">createStage</span><span class="hl-1">({</span><br/><span class="hl-1">  </span><span class="hl-10">target:</span><span class="hl-1"> </span><span class="hl-10">document</span><span class="hl-1">.</span><span class="hl-0">getElementById</span><span class="hl-1">(</span><span class="hl-2">&quot;app&quot;</span><span class="hl-1">),</span><br/><span class="hl-1">  </span><span class="hl-10">root:</span><span class="hl-1"> </span><span class="hl-2">&quot;stages&quot;</span><span class="hl-1">, </span><span class="hl-11">// Optional fixed root prefix stripped when deriving stage IDs</span><br/><span class="hl-1">  </span><span class="hl-10">stages:</span><span class="hl-1"> </span><span class="hl-9">import</span><span class="hl-1">.</span><span class="hl-10">meta</span><span class="hl-1">.</span><span class="hl-0">glob</span><span class="hl-1">(</span><span class="hl-2">&quot;./stages/**/*.stage.{ts,tsx}&quot;</span><span class="hl-1">),</span><br/><span class="hl-1">  </span><span class="hl-10">envs:</span><span class="hl-1"> [</span><br/><span class="hl-1">    { </span><span class="hl-10">id:</span><span class="hl-1"> </span><span class="hl-2">&quot;unstyled&quot;</span><span class="hl-1">, </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;Unstyled&quot;</span><span class="hl-1"> },</span><br/><span class="hl-1">    { </span><span class="hl-10">id:</span><span class="hl-1"> </span><span class="hl-2">&quot;light&quot;</span><span class="hl-1">, </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;Light&quot;</span><span class="hl-1">, </span><span class="hl-0">load</span><span class="hl-10">:</span><span class="hl-1"> () </span><span class="hl-3">=&gt;</span><span class="hl-1"> </span><span class="hl-3">import</span><span class="hl-1">(</span><span class="hl-2">&quot;./stages/theme.css&quot;</span><span class="hl-1">) },</span><br/><span class="hl-1">    {</span><br/><span class="hl-1">      </span><span class="hl-10">id:</span><span class="hl-1"> </span><span class="hl-2">&quot;dark&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">      </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;Dark&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">      </span><span class="hl-0">load</span><span class="hl-10">:</span><span class="hl-1"> () </span><span class="hl-3">=&gt;</span><span class="hl-1"> </span><span class="hl-3">import</span><span class="hl-1">(</span><span class="hl-2">&quot;./stages/theme.css&quot;</span><span class="hl-1">),</span><br/><span class="hl-1">      </span><span class="hl-10">attrs:</span><span class="hl-1"> { </span><span class="hl-2">&quot;data-theme&quot;</span><span class="hl-10">:</span><span class="hl-1"> </span><span class="hl-2">&quot;dark&quot;</span><span class="hl-1"> },</span><br/><span class="hl-1">    },</span><br/><span class="hl-1">    { </span><span class="hl-10">id:</span><span class="hl-1"> </span><span class="hl-2">&quot;rtl&quot;</span><span class="hl-1">, </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;RTL&quot;</span><span class="hl-1">, </span><span class="hl-0">load</span><span class="hl-10">:</span><span class="hl-1"> () </span><span class="hl-3">=&gt;</span><span class="hl-1"> </span><span class="hl-3">import</span><span class="hl-1">(</span><span class="hl-2">&quot;./stages/theme.css&quot;</span><span class="hl-1">), </span><span class="hl-10">attrs:</span><span class="hl-1"> { </span><span class="hl-10">dir:</span><span class="hl-1"> </span><span class="hl-2">&quot;rtl&quot;</span><span class="hl-1"> } },</span><br/><span class="hl-1">  ],</span><br/><span class="hl-1">});</span>
+          ><code class="ts"><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">createStageApp</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@embra/stage&quot;</span><span class="hl-1">;</span><br/><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">backgroundTool</span><span class="hl-1">, </span><span class="hl-10">dirTool</span><span class="hl-1">, </span><span class="hl-10">localeTool</span><span class="hl-1">, </span><span class="hl-10">themeTool</span><span class="hl-1">, </span><span class="hl-10">viewportTool</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@embra/stage/tools&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-0">loadTheme</span><span class="hl-1"> = () </span><span class="hl-3">=&gt;</span><span class="hl-1"> </span><span class="hl-3">import</span><span class="hl-1">(</span><span class="hl-2">&quot;../src/theme.css&quot;</span><span class="hl-1">);</span><br/><br/><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-11">app</span><span class="hl-1"> = </span><span class="hl-0">createStageApp</span><span class="hl-1">({</span><br/><span class="hl-1">  </span><span class="hl-10">layout:</span><span class="hl-1"> </span><span class="hl-2">&quot;centered&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-10">stages:</span><span class="hl-1"> </span><span class="hl-9">import</span><span class="hl-1">.</span><span class="hl-10">meta</span><span class="hl-1">.</span><span class="hl-0">glob</span><span class="hl-1">(</span><span class="hl-2">&quot;./**/*.stage.ts&quot;</span><span class="hl-1">),</span><br/><span class="hl-1">  </span><span class="hl-10">toolbar:</span><span class="hl-1"> {</span><br/><span class="hl-1">    </span><span class="hl-10">start:</span><span class="hl-1"> [</span><br/><span class="hl-1">      [</span><br/><span class="hl-1">        </span><span class="hl-0">themeTool</span><span class="hl-1">([</span><br/><span class="hl-1">          { </span><span class="hl-10">id:</span><span class="hl-1"> </span><span class="hl-2">&quot;auto&quot;</span><span class="hl-1">, </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;Auto&quot;</span><span class="hl-1">, </span><span class="hl-10">icon:</span><span class="hl-1"> </span><span class="hl-2">&quot;eclipse&quot;</span><span class="hl-1">, </span><span class="hl-10">light:</span><span class="hl-1"> </span><span class="hl-2">&quot;light&quot;</span><span class="hl-1">, </span><span class="hl-10">dark:</span><span class="hl-1"> </span><span class="hl-2">&quot;dark&quot;</span><span class="hl-1"> },</span><br/><span class="hl-1">          { </span><span class="hl-10">id:</span><span class="hl-1"> </span><span class="hl-2">&quot;light&quot;</span><span class="hl-1">, </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;Light&quot;</span><span class="hl-1">, </span><span class="hl-10">icon:</span><span class="hl-1"> </span><span class="hl-2">&quot;sun&quot;</span><span class="hl-1">, </span><span class="hl-10">load:</span><span class="hl-1"> </span><span class="hl-10">loadTheme</span><span class="hl-1"> },</span><br/><span class="hl-1">          { </span><span class="hl-10">id:</span><span class="hl-1"> </span><span class="hl-2">&quot;dark&quot;</span><span class="hl-1">, </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;Dark&quot;</span><span class="hl-1">, </span><span class="hl-10">icon:</span><span class="hl-1"> </span><span class="hl-2">&quot;moon&quot;</span><span class="hl-1">, </span><span class="hl-10">load:</span><span class="hl-1"> </span><span class="hl-10">loadTheme</span><span class="hl-1"> },</span><br/><span class="hl-1">          { </span><span class="hl-10">id:</span><span class="hl-1"> </span><span class="hl-2">&quot;unstyled&quot;</span><span class="hl-1">, </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;Unstyled&quot;</span><span class="hl-1">, </span><span class="hl-10">icon:</span><span class="hl-1"> </span><span class="hl-2">&quot;ban&quot;</span><span class="hl-1"> },</span><br/><span class="hl-1">        ]),</span><br/><span class="hl-1">        </span><span class="hl-0">backgroundTool</span><span class="hl-1">([</span><br/><span class="hl-1">          { </span><span class="hl-10">id:</span><span class="hl-1"> </span><span class="hl-2">&quot;default&quot;</span><span class="hl-1">, </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;Default&quot;</span><span class="hl-1"> },</span><br/><span class="hl-1">          { </span><span class="hl-10">id:</span><span class="hl-1"> </span><span class="hl-2">&quot;grid&quot;</span><span class="hl-1">, </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;Grid&quot;</span><span class="hl-1">, </span><span class="hl-10">grid:</span><span class="hl-1"> </span><span class="hl-3">true</span><span class="hl-1"> },</span><br/><span class="hl-1">        ]),</span><br/><span class="hl-1">      ],</span><br/><span class="hl-1">      [</span><br/><span class="hl-1">        </span><span class="hl-0">dirTool</span><span class="hl-1">(),</span><br/><span class="hl-1">        </span><span class="hl-0">localeTool</span><span class="hl-1">({</span><br/><span class="hl-1">          </span><span class="hl-10">options:</span><span class="hl-1"> [</span><br/><span class="hl-1">            { </span><span class="hl-10">value:</span><span class="hl-1"> </span><span class="hl-2">&quot;en&quot;</span><span class="hl-1">, </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;EN&quot;</span><span class="hl-1"> },</span><br/><span class="hl-1">            { </span><span class="hl-10">value:</span><span class="hl-1"> </span><span class="hl-2">&quot;zh&quot;</span><span class="hl-1">, </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;中文&quot;</span><span class="hl-1"> },</span><br/><span class="hl-1">          ],</span><br/><span class="hl-1">        }),</span><br/><span class="hl-1">      ],</span><br/><span class="hl-1">    ],</span><br/><span class="hl-1">    </span><span class="hl-10">center:</span><span class="hl-1"> [</span><span class="hl-0">viewportTool</span><span class="hl-1">()],</span><br/><span class="hl-1">  },</span><br/><span class="hl-1">});</span><br/><br/><span class="hl-10">app</span><span class="hl-1">.</span><span class="hl-0">mount</span><span class="hl-1">(</span><span class="hl-2">&quot;#app&quot;</span><span class="hl-1">);</span>
 </code><button type="button">Copy</button></pre>
 
           <p>
             Keep <code>import.meta.glob</code> lazy (without <code>{ eager: true }</code>) so Shell windows never
-            execute <code>.stage.*</code> modules. Environment stylesheets loaded via <code>env.load()</code> stay out
-            of <code>env=unstyled</code> when CSS code splitting is enabled.
+            execute component code.
           </p>
-          <h3 id="2-define-a-dom-stage-" class="tsd-anchor-link">
-            2. Define a DOM Stage (<code>stages/button.stage.ts</code>)<a
-              href="#2-define-a-dom-stage-"
+          <h3 id="2-write-a-stage-" class="tsd-anchor-link">
+            2. Write a Stage (<code>stages/button.stage.ts</code>)<a
+              href="#2-write-a-stage-"
               aria-label="Permalink"
               class="tsd-anchor-icon"
-              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
-            >
-          </h3>
-          <pre
-          ><code class="ts"><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">view</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@embra/dom&quot;</span><span class="hl-1">;</span><br/><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">ctrl</span><span class="hl-1">, </span><span class="hl-10">defineStage</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@embra/stage&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-9">export</span><span class="hl-1"> </span><span class="hl-9">default</span><span class="hl-1"> </span><span class="hl-0">defineStage</span><span class="hl-1">({</span><br/><span class="hl-1">  </span><span class="hl-10">title:</span><span class="hl-1"> </span><span class="hl-2">&quot;Components/Button&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-10">layout:</span><span class="hl-1"> </span><span class="hl-2">&quot;centered&quot;</span><span class="hl-1">, </span><span class="hl-11">// &quot;padded&quot; (default) | &quot;centered&quot; | &quot;fullscreen&quot;</span><br/><span class="hl-1">  </span><span class="hl-10">scenes:</span><span class="hl-1"> {</span><br/><span class="hl-1">    </span><span class="hl-10">Playground:</span><span class="hl-1"> {</span><br/><span class="hl-1">      </span><span class="hl-10">controls:</span><span class="hl-1"> {</span><br/><span class="hl-1">        </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-10">ctrl</span><span class="hl-1">.</span><span class="hl-0">text</span><span class="hl-1">(</span><span class="hl-2">&quot;Save&quot;</span><span class="hl-1">),</span><br/><span class="hl-1">        </span><span class="hl-10">disabled:</span><span class="hl-1"> </span><span class="hl-10">ctrl</span><span class="hl-1">.</span><span class="hl-0">bool</span><span class="hl-1">(</span><span class="hl-3">false</span><span class="hl-1">),</span><br/><span class="hl-1">        </span><span class="hl-10">size:</span><span class="hl-1"> </span><span class="hl-10">ctrl</span><span class="hl-1">.</span><span class="hl-0">select</span><span class="hl-1">([</span><span class="hl-2">&quot;sm&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;md&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;lg&quot;</span><span class="hl-1">] </span><span class="hl-9">as</span><span class="hl-1"> </span><span class="hl-3">const</span><span class="hl-1">, </span><span class="hl-2">&quot;md&quot;</span><span class="hl-1">),</span><br/><span class="hl-1">        </span><span class="hl-10">count:</span><span class="hl-1"> </span><span class="hl-10">ctrl</span><span class="hl-1">.</span><span class="hl-0">number</span><span class="hl-1">(</span><span class="hl-12">0</span><span class="hl-1">, { </span><span class="hl-10">min:</span><span class="hl-1"> </span><span class="hl-12">0</span><span class="hl-1">, </span><span class="hl-10">max:</span><span class="hl-1"> </span><span class="hl-12">100</span><span class="hl-1">, </span><span class="hl-10">step:</span><span class="hl-1"> </span><span class="hl-12">1</span><span class="hl-1"> }),</span><br/><span class="hl-1">      },</span><br/><span class="hl-1">      </span><span class="hl-0">render</span><span class="hl-10">:</span><span class="hl-1"> ({ </span><span class="hl-10">label</span><span class="hl-1">, </span><span class="hl-10">disabled</span><span class="hl-1">, </span><span class="hl-10">size</span><span class="hl-1">, </span><span class="hl-10">count</span><span class="hl-1"> }) </span><span class="hl-3">=&gt;</span><br/><span class="hl-1">        </span><span class="hl-0">view</span><span class="hl-1">((</span><span class="hl-10">s</span><span class="hl-1">) </span><span class="hl-3">=&gt;</span><br/><span class="hl-1">          </span><span class="hl-10">s</span><span class="hl-1">.</span><span class="hl-0">h</span><span class="hl-1">(</span><br/><span class="hl-1">            </span><span class="hl-2">&quot;button&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">            { </span><span class="hl-10">type:</span><span class="hl-1"> </span><span class="hl-2">&quot;button&quot;</span><span class="hl-1">, </span><span class="hl-10">disabled</span><span class="hl-1">, </span><span class="hl-10">on:</span><span class="hl-1"> { </span><span class="hl-0">click</span><span class="hl-10">:</span><span class="hl-1"> () </span><span class="hl-3">=&gt;</span><span class="hl-1"> </span><span class="hl-10">count</span><span class="hl-1">.</span><span class="hl-0">set</span><span class="hl-1">(</span><span class="hl-10">count</span><span class="hl-1">.</span><span class="hl-0">get</span><span class="hl-1">() + </span><span class="hl-12">1</span><span class="hl-1">) } },</span><br/><span class="hl-1">            </span><span class="hl-10">label</span><span class="hl-1">,</span><br/><span class="hl-1">            </span><span class="hl-2">&quot; #&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">            </span><span class="hl-10">count</span><span class="hl-1">,</span><br/><span class="hl-1">            </span><span class="hl-2">&quot; (&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">            </span><span class="hl-10">size</span><span class="hl-1">,</span><br/><span class="hl-1">            </span><span class="hl-2">&quot;)&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">          ),</span><br/><span class="hl-1">        ),</span><br/><span class="hl-1">    },</span><br/><span class="hl-1">    </span><span class="hl-0">Disabled</span><span class="hl-10">:</span><span class="hl-1"> () </span><span class="hl-3">=&gt;</span><span class="hl-1"> </span><span class="hl-0">view</span><span class="hl-1">((</span><span class="hl-10">s</span><span class="hl-1">) </span><span class="hl-3">=&gt;</span><span class="hl-1"> </span><span class="hl-10">s</span><span class="hl-1">.</span><span class="hl-0">h</span><span class="hl-1">(</span><span class="hl-2">&quot;button&quot;</span><span class="hl-1">, { </span><span class="hl-10">type:</span><span class="hl-1"> </span><span class="hl-2">&quot;button&quot;</span><span class="hl-1">, </span><span class="hl-10">disabled:</span><span class="hl-1"> </span><span class="hl-3">true</span><span class="hl-1"> }, </span><span class="hl-2">&quot;Disabled&quot;</span><span class="hl-1">)),</span><br/><span class="hl-1">  },</span><br/><span class="hl-1">});</span>
-</code><button type="button">Copy</button></pre>
-
-          <h3 id="3-define-a-react-stage-" class="tsd-anchor-link">
-            3. Define a React Stage (<code>stages/react-button.stage.tsx</code>)<a
-              href="#3-define-a-react-stage-"
-              aria-label="Permalink"
-              class="tsd-anchor-icon"
-              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
-            >
-          </h3>
-          <pre
-          ><code class="tsx"><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">ctrl</span><span class="hl-1">, </span><span class="hl-10">defineStage</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@embra/stage/react&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-9">export</span><span class="hl-1"> </span><span class="hl-9">default</span><span class="hl-1"> </span><span class="hl-0">defineStage</span><span class="hl-1">({</span><br/><span class="hl-1">  </span><span class="hl-10">title:</span><span class="hl-1"> </span><span class="hl-2">&quot;Components/ReactButton&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-10">layout:</span><span class="hl-1"> </span><span class="hl-2">&quot;centered&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-10">scenes:</span><span class="hl-1"> {</span><br/><span class="hl-1">    </span><span class="hl-10">Playground:</span><span class="hl-1"> {</span><br/><span class="hl-1">      </span><span class="hl-10">controls:</span><span class="hl-1"> {</span><br/><span class="hl-1">        </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-10">ctrl</span><span class="hl-1">.</span><span class="hl-0">text</span><span class="hl-1">(</span><span class="hl-2">&quot;Save&quot;</span><span class="hl-1">),</span><br/><span class="hl-1">        </span><span class="hl-10">count:</span><span class="hl-1"> </span><span class="hl-10">ctrl</span><span class="hl-1">.</span><span class="hl-0">number</span><span class="hl-1">(</span><span class="hl-12">0</span><span class="hl-1">, { </span><span class="hl-10">min:</span><span class="hl-1"> </span><span class="hl-12">0</span><span class="hl-1">, </span><span class="hl-10">max:</span><span class="hl-1"> </span><span class="hl-12">50</span><span class="hl-1">, </span><span class="hl-10">step:</span><span class="hl-1"> </span><span class="hl-12">1</span><span class="hl-1"> }),</span><br/><span class="hl-1">        </span><span class="hl-10">disabled:</span><span class="hl-1"> </span><span class="hl-10">ctrl</span><span class="hl-1">.</span><span class="hl-0">bool</span><span class="hl-1">(</span><span class="hl-3">false</span><span class="hl-1">),</span><br/><span class="hl-1">      },</span><br/><span class="hl-1">      </span><span class="hl-0">render</span><span class="hl-10">:</span><span class="hl-1"> (</span><span class="hl-10">args</span><span class="hl-1">, </span><span class="hl-10">controls</span><span class="hl-1">) </span><span class="hl-3">=&gt;</span><span class="hl-1"> (</span><br/><span class="hl-1">        </span><span class="hl-4">&lt;</span><span class="hl-5">button</span><span class="hl-1"> </span><span class="hl-6">type</span><span class="hl-1">=</span><span class="hl-2">&quot;button&quot;</span><span class="hl-1"> </span><span class="hl-6">disabled</span><span class="hl-1">=</span><span class="hl-3">{</span><span class="hl-10">args</span><span class="hl-8">.</span><span class="hl-10">disabled</span><span class="hl-3">}</span><span class="hl-1"> </span><span class="hl-6">onClick</span><span class="hl-1">=</span><span class="hl-3">{</span><span class="hl-8">() </span><span class="hl-3">=&gt;</span><span class="hl-8"> </span><span class="hl-10">controls</span><span class="hl-8">.</span><span class="hl-10">count</span><span class="hl-8">.</span><span class="hl-0">set</span><span class="hl-8">(</span><span class="hl-10">args</span><span class="hl-8">.</span><span class="hl-10">count</span><span class="hl-8"> </span><span class="hl-1">+</span><span class="hl-8"> </span><span class="hl-12">1</span><span class="hl-8">)</span><span class="hl-3">}</span><span class="hl-4">&gt;</span><br/><span class="hl-1">          </span><span class="hl-3">{</span><span class="hl-10">args</span><span class="hl-8">.</span><span class="hl-10">label</span><span class="hl-3">}</span><span class="hl-1">:</span><span class="hl-3">{</span><span class="hl-10">args</span><span class="hl-8">.</span><span class="hl-10">count</span><span class="hl-3">}</span><br/><span class="hl-1">        </span><span class="hl-4">&lt;/</span><span class="hl-5">button</span><span class="hl-4">&gt;</span><br/><span class="hl-1">      ),</span><br/><span class="hl-1">    },</span><br/><span class="hl-1">  },</span><br/><span class="hl-1">});</span>
-</code><button type="button">Copy</button></pre>
-
-          <h3 id="4-custom-renderers" class="tsd-anchor-link">
-            4. Custom Renderers<a href="#4-custom-renderers" aria-label="Permalink" class="tsd-anchor-icon"
               ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
             >
           </h3>
           <p>
-            Pass any <code>Renderer&lt;TOutput, TMode&gt;</code> (<code
-              >mode: &quot;controls&quot; | &quot;args&quot;</code
-            >) to <code>createDefineStage(renderer)</code> to integrate other frameworks alongside DOM and React stages
-            in the same project.
+            Stage files focus on your component scenes and controls—global <code>layout</code>, theme stylesheets,
+            <code>setup</code>, and toolbar state are inherited automatically from <code>stages/main.ts</code>:
           </p>
+          <pre
+          ><code class="ts"><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">view</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@embra/dom&quot;</span><span class="hl-1">;</span><br/><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">ctrl</span><span class="hl-1">, </span><span class="hl-10">defineStage</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@embra/stage&quot;</span><span class="hl-1">;</span><br/><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">Button</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;../src/button.view&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-9">export</span><span class="hl-1"> </span><span class="hl-9">default</span><span class="hl-1"> </span><span class="hl-0">defineStage</span><span class="hl-1">({</span><br/><span class="hl-1">  </span><span class="hl-10">title:</span><span class="hl-1"> </span><span class="hl-2">&quot;Components/Button&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-10">scenes:</span><span class="hl-1"> {</span><br/><span class="hl-1">    </span><span class="hl-0">Overview</span><span class="hl-10">:</span><span class="hl-1"> () </span><span class="hl-3">=&gt;</span><br/><span class="hl-1">      </span><span class="hl-0">view</span><span class="hl-1">((</span><span class="hl-10">s</span><span class="hl-1">) </span><span class="hl-3">=&gt;</span><br/><span class="hl-1">        </span><span class="hl-10">s</span><span class="hl-1">.</span><span class="hl-0">h</span><span class="hl-1">(</span><br/><span class="hl-1">          </span><span class="hl-2">&quot;div&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">          { </span><span class="hl-10">style:</span><span class="hl-1"> { </span><span class="hl-10">display:</span><span class="hl-1"> </span><span class="hl-2">&quot;flex&quot;</span><span class="hl-1">, </span><span class="hl-10">gap:</span><span class="hl-1"> </span><span class="hl-2">&quot;12px&quot;</span><span class="hl-1"> } },</span><br/><span class="hl-1">          </span><span class="hl-10">s</span><span class="hl-1">.</span><span class="hl-0">h</span><span class="hl-1">(</span><span class="hl-0">Button</span><span class="hl-1">({ </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;Primary&quot;</span><span class="hl-1">, </span><span class="hl-10">variant:</span><span class="hl-1"> </span><span class="hl-2">&quot;primary&quot;</span><span class="hl-1"> })),</span><br/><span class="hl-1">          </span><span class="hl-10">s</span><span class="hl-1">.</span><span class="hl-0">h</span><span class="hl-1">(</span><span class="hl-0">Button</span><span class="hl-1">({ </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;Secondary&quot;</span><span class="hl-1">, </span><span class="hl-10">variant:</span><span class="hl-1"> </span><span class="hl-2">&quot;secondary&quot;</span><span class="hl-1"> })),</span><br/><span class="hl-1">          </span><span class="hl-10">s</span><span class="hl-1">.</span><span class="hl-0">h</span><span class="hl-1">(</span><span class="hl-0">Button</span><span class="hl-1">({ </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;Disabled&quot;</span><span class="hl-1">, </span><span class="hl-10">disabled:</span><span class="hl-1"> </span><span class="hl-3">true</span><span class="hl-1"> })),</span><br/><span class="hl-1">        ),</span><br/><span class="hl-1">      ),</span><br/><span class="hl-1">    </span><span class="hl-10">Playground:</span><span class="hl-1"> {</span><br/><span class="hl-1">      </span><span class="hl-10">controls:</span><span class="hl-1"> {</span><br/><span class="hl-1">        </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-10">ctrl</span><span class="hl-1">.</span><span class="hl-0">text</span><span class="hl-1">(</span><span class="hl-2">&quot;Save&quot;</span><span class="hl-1">),</span><br/><span class="hl-1">        </span><span class="hl-10">variant:</span><span class="hl-1"> </span><span class="hl-10">ctrl</span><span class="hl-1">.</span><span class="hl-0">select</span><span class="hl-1">([</span><span class="hl-2">&quot;primary&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;secondary&quot;</span><span class="hl-1">] </span><span class="hl-9">as</span><span class="hl-1"> </span><span class="hl-3">const</span><span class="hl-1">, </span><span class="hl-2">&quot;primary&quot;</span><span class="hl-1">),</span><br/><span class="hl-1">        </span><span class="hl-10">disabled:</span><span class="hl-1"> </span><span class="hl-10">ctrl</span><span class="hl-1">.</span><span class="hl-0">bool</span><span class="hl-1">(</span><span class="hl-3">false</span><span class="hl-1">),</span><br/><span class="hl-1">      },</span><br/><span class="hl-1">      </span><span class="hl-0">render</span><span class="hl-10">:</span><span class="hl-1"> ({ </span><span class="hl-10">label</span><span class="hl-1">, </span><span class="hl-10">variant</span><span class="hl-1">, </span><span class="hl-10">disabled</span><span class="hl-1"> }) </span><span class="hl-3">=&gt;</span><span class="hl-1"> </span><span class="hl-0">Button</span><span class="hl-1">({ </span><span class="hl-10">label</span><span class="hl-1">, </span><span class="hl-10">variant</span><span class="hl-1">, </span><span class="hl-10">disabled</span><span class="hl-1"> }),</span><br/><span class="hl-1">    },</span><br/><span class="hl-1">  },</span><br/><span class="hl-1">});</span>
+</code><button type="button">Copy</button></pre>
+
+          <p>
+            <code>defineStage</code> from <code>@embra/stage</code> mounts any <code>@embra/dom</code>
+            <code>View</code>, native DOM <code>Node</code> (including Web Components), or plain
+            <code>{ el, dispose }</code> object. Scene controls are reactive signals passed into
+            <code>render(controls, ctx)</code>. For React components, see
+            <a href="#react-embrastagereact">React (<code>@embra/stage/react</code>)</a>.
+          </p>
+          <h3 id="3-run-verify" class="tsd-anchor-link">
+            3. Run &amp; Verify<a href="#3-run-verify" aria-label="Permalink" class="tsd-anchor-icon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
+            >
+          </h3>
+          <ul>
+            <li>
+              Serve <code>stages/</code> with its own dev root (<code>npx vite stages</code>, or a
+              <code>&quot;stage&quot;: &quot;vite stages&quot;</code> script in <code>package.json</code>) so the
+              workbench stays completely decoupled from your app's production entry and build config. Open
+              <code>http://localhost:5173/</code> to inspect scenes interactively (add an optional
+              <code>stages/vite.config.ts</code> only if you need custom Vite plugins/aliases or standalone
+              <code>vite build stages</code>).
+            </li>
+            <li>
+              Visit <code>http://localhost:5173/?check=1</code> (or call
+              <code>await window.__EMBRA_STAGE__.check()</code>) in a browser to run automated mount, error, and leak
+              verification across all stages.
+            </li>
+          </ul>
+          <h2 id="global-configuration" class="tsd-anchor-link">
+            Global Configuration<a href="#global-configuration" aria-label="Permalink" class="tsd-anchor-icon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
+            >
+          </h2>
+          <p>
+            Shared defaults belong in <code>createStageApp(config)</code> (separated cleanly from
+            <code>app.mount(target)</code>), following a 4-level cascade:
+          </p>
+          <pre
+          ><code class="text">Global (createStageApp)  -&gt;  Stage (defineStage)  -&gt;  Scene  -&gt;  URL / Interactive
+</code><button type="button">Copy</button></pre>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Option</th>
+                <th>Type</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>stages</code></td>
+                <td><code>Readonly&lt;Record&lt;string, StageLoader&gt;&gt;</code></td>
+                <td>Lazy module map, typically <code>import.meta.glob(&quot;./**/*.stage.{ts,tsx}&quot;)</code></td>
+              </tr>
+              <tr>
+                <td><code>root</code></td>
+                <td><code>string</code></td>
+                <td>
+                  Optional prefix stripped when deriving stage IDs (for stages stored outside <code>stages/</code>)
+                </td>
+              </tr>
+              <tr>
+                <td><code>brand</code></td>
+                <td><code>{ title?, logo?, href? }</code></td>
+                <td>
+                  Sidebar top brand header (defaults to <code>&quot;Embra Stages&quot;</code> + Stage logo;
+                  <code>logo: null</code> hides)
+                </td>
+              </tr>
+              <tr>
+                <td><code>layout</code></td>
+                <td><code>&quot;padded&quot; | &quot;centered&quot; | &quot;fullscreen&quot;</code></td>
+                <td>
+                  Default container layout inherited by all stages &amp; scenes (defaults to
+                  <code>&quot;padded&quot;</code>)
+                </td>
+              </tr>
+              <tr>
+                <td><code>viewport</code></td>
+                <td><code>number | { width?, height? }</code></td>
+                <td>Default canvas viewport size when no URL override is present</td>
+              </tr>
+              <tr>
+                <td><code>setup</code></td>
+                <td><code>(ctx: StageCanvasContext) =&gt; SetupResult</code></td>
+                <td>
+                  Global Canvas/Check setup run before <code>LeakTracker</code> starts; may return a
+                  <code>Disposer</code>
+                </td>
+              </tr>
+              <tr>
+                <td><code>toolbar</code></td>
+                <td><code>{ start?, center?, end? }</code></td>
+                <td>
+                  Toolbar slots populated with <code>@embra/stage/tools</code> or custom <code>defineTool</code> entries
+                </td>
+              </tr>
+              <tr>
+                <td><code>manifest</code></td>
+                <td><code>Readonly&lt;Record&lt;string, StageManifestEntry&gt;&gt;</code></td>
+                <td>Optional static <code>{ title?, scenes? }</code> metadata for instant sidebar population</td>
+              </tr>
+              <tr>
+                <td><code>timeoutMs</code></td>
+                <td><code>number</code></td>
+                <td>Per-phase timeout for discovery, load, mount, and unmount checks</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            <code>app.mount(target)</code> accepts an <code>HTMLElement</code>, a CSS selector <code>string</code> (such
+            as <code>&quot;#app&quot;</code>), or <code>null</code> (headless Check/test usage), returning
+            <code>Promise&lt;StageGlobalApi&gt;</code>.
+          </p>
+          <h3 id="shared-canvas-setup-" class="tsd-anchor-link">
+            Shared Canvas Setup (<code>setup</code>)<a
+              href="#shared-canvas-setup-"
+              aria-label="Permalink"
+              class="tsd-anchor-icon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
+            >
+          </h3>
+          <p>
+            Use <code>setup(ctx)</code> in <code>createStageApp</code> for one-time environment setup needed by all
+            stages—such as loading base stylesheets, fonts, icons, or initializing i18n—instead of importing or calling
+            setup in every <code>.stage.*</code> file. It runs only in Canvas and Check iframes, executes before
+            <code>LeakTracker</code> begins tracking the scene, and accepts an optional cleanup <code>Disposer</code>:
+          </p>
+          <pre
+          ><code class="ts"><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-11">app</span><span class="hl-1"> = </span><span class="hl-0">createStageApp</span><span class="hl-1">({</span><br/><span class="hl-1">  </span><span class="hl-10">stages:</span><span class="hl-1"> </span><span class="hl-9">import</span><span class="hl-1">.</span><span class="hl-10">meta</span><span class="hl-1">.</span><span class="hl-0">glob</span><span class="hl-1">(</span><span class="hl-2">&quot;./**/*.stage.ts&quot;</span><span class="hl-1">),</span><br/><span class="hl-1">  </span><span class="hl-0">setup</span><span class="hl-10">:</span><span class="hl-1"> </span><span class="hl-3">async</span><span class="hl-1"> (</span><span class="hl-10">ctx</span><span class="hl-1">) </span><span class="hl-3">=&gt;</span><span class="hl-1"> {</span><br/><span class="hl-1">    </span><span class="hl-9">await</span><span class="hl-1"> </span><span class="hl-3">import</span><span class="hl-1">(</span><span class="hl-2">&quot;../src/base.css&quot;</span><span class="hl-1">);</span><br/><span class="hl-1">    </span><span class="hl-10">ctx</span><span class="hl-1">.</span><span class="hl-10">document</span><span class="hl-1">.</span><span class="hl-10">documentElement</span><span class="hl-1">.</span><span class="hl-10">dataset</span><span class="hl-1">.</span><span class="hl-10">app</span><span class="hl-1"> = </span><span class="hl-2">&quot;acme&quot;</span><span class="hl-1">;</span><br/><span class="hl-1">    </span><span class="hl-9">return</span><span class="hl-1"> () </span><span class="hl-3">=&gt;</span><span class="hl-1"> {</span><br/><span class="hl-1">      </span><span class="hl-3">delete</span><span class="hl-1"> </span><span class="hl-10">ctx</span><span class="hl-1">.</span><span class="hl-10">document</span><span class="hl-1">.</span><span class="hl-10">documentElement</span><span class="hl-1">.</span><span class="hl-10">dataset</span><span class="hl-1">.</span><span class="hl-10">app</span><span class="hl-1">;</span><br/><span class="hl-1">    };</span><br/><span class="hl-1">  },</span><br/><span class="hl-1">});</span><br/><br/><span class="hl-10">app</span><span class="hl-1">.</span><span class="hl-0">mount</span><span class="hl-1">(</span><span class="hl-2">&quot;#app&quot;</span><span class="hl-1">);</span>
+</code><button type="button">Copy</button></pre>
+
+          <h3 id="static-sidebar-manifest-" class="tsd-anchor-link">
+            Static Sidebar Manifest (<code>manifest</code>)<a
+              href="#static-sidebar-manifest-"
+              aria-label="Permalink"
+              class="tsd-anchor-icon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
+            >
+          </h3>
+          <p>
+            Stage files are loaded lazily so the sidebar renders immediately from file paths (<code
+              >./components/button.stage.ts</code
+            >
+            -&gt; <code>components/button</code>). When opening a stage—or via background discovery—its
+            <code>title</code> and <code>scenes</code> populate automatically. Pass <code>manifest</code> when you want
+            custom sidebar titles and scene sub-trees visible upfront without background discovery frames.
+          </p>
+          <h2 id="toolbar-built-in-tools-" class="tsd-anchor-link">
+            Toolbar &amp; Built-in Tools (<code>@embra/stage/tools</code>)<a
+              href="#toolbar-built-in-tools-"
+              aria-label="Permalink"
+              class="tsd-anchor-icon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
+            >
+          </h2>
+          <p>
+            Configure <code>toolbar: { start?, center?, end? }</code> in <code>createStageApp</code> using built-in
+            tools or custom <code>defineTool</code> entries:
+          </p>
+          <ul>
+            <li>Nested arrays within a slot automatically render a <code>1px</code> divider between groups.</li>
+            <li>
+              <strong>Two-tier responsive layout</strong>: Narrow viewports first switch compact-capable controls (<code
+                >viewportTool</code
+              >) into compact <code>&lt;select&gt;</code> menus, then overflow lower-priority user tools into a native
+              <code>⋯</code> Top Layer popover menu without horizontal scrollbars.
+            </li>
+            <li>
+              <strong>Fixed right core area</strong>: Consistently keeps the silent-by-default diagnostics badge (hidden
+              while healthy and mounted; clicks through to Inspector on errors, leaks, or unmounted state), isolated
+              Canvas link (<code>↗</code>), <strong>Copy for Agent</strong>, and the Inspector toggle.
+            </li>
+            <li>
+              <strong>Shell theme vs Canvas theme</strong>: The sidebar footer <strong>Settings</strong> (<code>⚙</code
+              >) stores the workbench Shell appearance (<code>system / light / dark</code>) in
+              <code>localStorage</code> and stays decoupled from explicit Canvas themes so you can inspect dark
+              components inside a light workbench or vice versa.
+            </li>
+          </ul>
+          <table>
+            <thead>
+              <tr>
+                <th>Tool</th>
+                <th>Global Key / URL</th>
+                <th>Built-in Behavior</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>themeTool</code></td>
+                <td><code>g.theme=&lt;id&gt;</code></td>
+                <td>
+                  Supports <code>&quot;light&quot;</code> / <code>&quot;dark&quot;</code> / custom themes / unstyled
+                  entries, plus <code>&quot;auto&quot;</code> (<code>{ id: &quot;auto&quot;, light, dark }</code> or
+                  <code>themeTool({ auto: true })</code>) which follows Shell <code>colorScheme$</code> inside the
+                  workbench and OS <code>prefers-color-scheme</code> in standalone Canvas/Check. Themes sharing the same
+                  <code>load</code> function switch live without reloading the iframe; switching to/from
+                  <code>unstyled</code> or another <code>load</code> reloads cleanly.
+                </td>
+              </tr>
+              <tr>
+                <td><code>backgroundTool</code></td>
+                <td><code>g.bg=&lt;id&gt;</code></td>
+                <td>
+                  Applies solid canvas backdrops (<code>value</code>) or checkerboard transparency grids (<code
+                    >grid: true</code
+                  >); renders as a single toggle button when configured with 2 items (<code>default</code> +
+                  <code>grid</code>).
+                </td>
+              </tr>
+              <tr>
+                <td><code>dirTool</code></td>
+                <td><code>g.dir=ltr | rtl</code></td>
+                <td>Toggles <code>&lt;html dir&gt;</code> live</td>
+              </tr>
+              <tr>
+                <td><code>localeTool</code></td>
+                <td><code>g.locale=&lt;id&gt;</code></td>
+                <td>
+                  Sets <code>&lt;html lang&gt;</code> (optional <code>setLangAttr</code>) and runs an async
+                  <code>apply(locale, ctx)</code> hook
+                </td>
+              </tr>
+              <tr>
+                <td><code>viewportTool</code></td>
+                <td><code>w=&lt;px&gt;&amp;h=&lt;px&gt;</code></td>
+                <td>
+                  Renders segmented preset pills + live measured <code>width×height</code> readout; collapses to a
+                  compact <code>&lt;select&gt;</code> on narrow widths (<code>priority: 10</code>).
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <h3 id="icons-custom-tools-" class="tsd-anchor-link">
+            Icons (<code>StageIcon</code>) &amp; Custom Tools (<code>defineTool</code>)<a
+              href="#icons-custom-tools-"
+              aria-label="Permalink"
+              class="tsd-anchor-icon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
+            >
+          </h3>
+          <p>
+            Built-in tools accept <code>icon?: StageIcon | null</code> (<code>null</code> omits the trigger icon; option
+            icons are opt-in when specified on entries):
+          </p>
+          <ul>
+            <li>
+              <strong>Built-in icon names</strong>: <code>&quot;eclipse&quot;</code>, <code>&quot;sun&quot;</code>,
+              <code>&quot;moon&quot;</code>, <code>&quot;ban&quot;</code>, <code>&quot;palette&quot;</code>,
+              <code>&quot;grid&quot;</code>, <code>&quot;swatch&quot;</code>, <code>&quot;globe&quot;</code>,
+              <code>&quot;monitor&quot;</code>, <code>&quot;arrow-left-right&quot;</code>
+            </li>
+            <li>
+              <strong>Custom icons</strong>: Inline <code>&quot;&lt;svg...&gt;&quot;</code> markup string (inherits
+              <code>currentColor</code>), image URL, DOM <code>Node</code>, or <code>() =&gt; Node</code>
+            </li>
+          </ul>
+          <p>
+            Build custom toolbar plugins with <code>defineTool</code> and <code>ctx.ui</code> (<code>button</code>,
+            <code>toggle</code>, <code>select</code>, <code>segmented</code>, <code>readout</code>):
+          </p>
+          <pre
+          ><code class="ts"><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">defineTool</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@embra/stage&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-11">zoomTool</span><span class="hl-1"> = </span><span class="hl-0">defineTool</span><span class="hl-1">&lt;</span><span class="hl-12">string</span><span class="hl-1">&gt;({</span><br/><span class="hl-1">  </span><span class="hl-10">id:</span><span class="hl-1"> </span><span class="hl-2">&quot;zoom&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;Zoom&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-10">initial:</span><span class="hl-1"> </span><span class="hl-2">&quot;100%&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-0">parse</span><span class="hl-10">:</span><span class="hl-1"> (</span><span class="hl-10">raw</span><span class="hl-1">) </span><span class="hl-3">=&gt;</span><span class="hl-1"> (</span><span class="hl-10">raw</span><span class="hl-1"> === </span><span class="hl-2">&quot;100%&quot;</span><span class="hl-1"> || </span><span class="hl-10">raw</span><span class="hl-1"> === </span><span class="hl-2">&quot;150%&quot;</span><span class="hl-1"> ? { </span><span class="hl-10">ok:</span><span class="hl-1"> </span><span class="hl-3">true</span><span class="hl-1">, </span><span class="hl-10">value:</span><span class="hl-1"> </span><span class="hl-10">raw</span><span class="hl-1"> } : { </span><span class="hl-10">ok:</span><span class="hl-1"> </span><span class="hl-3">false</span><span class="hl-1"> }),</span><br/><span class="hl-1">  </span><span class="hl-0">apply</span><span class="hl-10">:</span><span class="hl-1"> (</span><span class="hl-10">zoom</span><span class="hl-1">, </span><span class="hl-10">ctx</span><span class="hl-1">) </span><span class="hl-3">=&gt;</span><span class="hl-1"> {</span><br/><span class="hl-1">    </span><span class="hl-10">ctx</span><span class="hl-1">.</span><span class="hl-10">document</span><span class="hl-1">.</span><span class="hl-10">body</span><span class="hl-1">.</span><span class="hl-10">style</span><span class="hl-1">.</span><span class="hl-10">zoom</span><span class="hl-1"> = </span><span class="hl-10">zoom</span><span class="hl-1">;</span><br/><span class="hl-1">    </span><span class="hl-9">return</span><span class="hl-1"> () </span><span class="hl-3">=&gt;</span><span class="hl-1"> {</span><br/><span class="hl-1">      </span><span class="hl-10">ctx</span><span class="hl-1">.</span><span class="hl-10">document</span><span class="hl-1">.</span><span class="hl-10">body</span><span class="hl-1">.</span><span class="hl-10">style</span><span class="hl-1">.</span><span class="hl-10">zoom</span><span class="hl-1"> = </span><span class="hl-2">&quot;&quot;</span><span class="hl-1">;</span><br/><span class="hl-1">    };</span><br/><span class="hl-1">  },</span><br/><span class="hl-1">  </span><span class="hl-0">render</span><span class="hl-10">:</span><span class="hl-1"> (</span><span class="hl-10">ctx</span><span class="hl-1">) </span><span class="hl-3">=&gt;</span><br/><span class="hl-1">    </span><span class="hl-10">ctx</span><span class="hl-1">.</span><span class="hl-10">ui</span><span class="hl-1">.</span><span class="hl-0">select</span><span class="hl-1">({</span><br/><span class="hl-1">      </span><span class="hl-10">value$:</span><span class="hl-1"> </span><span class="hl-10">ctx</span><span class="hl-1">.</span><span class="hl-10">value$</span><span class="hl-1">,</span><br/><span class="hl-1">      </span><span class="hl-10">heading:</span><span class="hl-1"> </span><span class="hl-2">&quot;Zoom&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">      </span><span class="hl-10">options:</span><span class="hl-1"> [</span><br/><span class="hl-1">        { </span><span class="hl-10">value:</span><span class="hl-1"> </span><span class="hl-2">&quot;100%&quot;</span><span class="hl-1">, </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;100%&quot;</span><span class="hl-1"> },</span><br/><span class="hl-1">        { </span><span class="hl-10">value:</span><span class="hl-1"> </span><span class="hl-2">&quot;150%&quot;</span><span class="hl-1">, </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;150%&quot;</span><span class="hl-1"> },</span><br/><span class="hl-1">      ],</span><br/><span class="hl-1">      </span><span class="hl-10">ariaLabel:</span><span class="hl-1"> </span><span class="hl-2">&quot;Zoom&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">      </span><span class="hl-10">onChange:</span><span class="hl-1"> </span><span class="hl-10">ctx</span><span class="hl-1">.</span><span class="hl-10">set</span><span class="hl-1">,</span><br/><span class="hl-1">    }),</span><br/><span class="hl-1">});</span>
+</code><button type="button">Copy</button></pre>
+
           <h2 id="controls" class="tsd-anchor-link">
             Controls<a href="#controls" aria-label="Permalink" class="tsd-anchor-icon"
               ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
@@ -236,7 +496,7 @@
               <tr>
                 <td><code>ctrl.bool(initial)</code></td>
                 <td><code>Writable&lt;boolean&gt;</code></td>
-                <td>Checkbox (<code>1</code> / <code>0</code> in URL)</td>
+                <td>Switch (<code>1</code> / <code>0</code> in URL)</td>
               </tr>
               <tr>
                 <td><code>ctrl.number(initial, { min?, max?, step? })</code></td>
@@ -252,10 +512,80 @@
           </table>
           <p>
             All control keys are strictly whitelisted against the active scene schema; non-default values sync via
-            <code>history.replaceState</code>, and <code>Reset</code> restores defaults cleanly across reloads.
+            <code>history.replaceState</code>, and <strong>Reset</strong> restores defaults cleanly across reloads.
           </p>
-          <h2 id="url-modes" class="tsd-anchor-link">
-            URL Modes<a href="#url-modes" aria-label="Permalink" class="tsd-anchor-icon"
+          <h2 id="stage-scene-overrides" class="tsd-anchor-link">
+            Stage &amp; Scene Overrides<a href="#stage-scene-overrides" aria-label="Permalink" class="tsd-anchor-icon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
+            >
+          </h2>
+          <p>
+            Most stages should only specify <code>title</code>, <code>scenes</code>, and <code>controls</code>. Override
+            global defaults on a specific stage or scene only when that component genuinely requires a different
+            environment:
+          </p>
+          <pre
+          ><code class="ts"><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">derived</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@embra/reactivity&quot;</span><span class="hl-1">;</span><br/><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">defineStage</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@embra/stage&quot;</span><span class="hl-1">;</span><br/><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">AppShell</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;../src/app-shell.view&quot;</span><span class="hl-1">;</span><br/><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">BrandMark</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;../src/brand-mark.view&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-9">export</span><span class="hl-1"> </span><span class="hl-9">default</span><span class="hl-1"> </span><span class="hl-0">defineStage</span><span class="hl-1">({</span><br/><span class="hl-1">  </span><span class="hl-10">title:</span><span class="hl-1"> </span><span class="hl-2">&quot;Shell/Header&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-10">layout:</span><span class="hl-1"> </span><span class="hl-2">&quot;fullscreen&quot;</span><span class="hl-1">, </span><span class="hl-13">// Override global layout for this stage</span><br/><span class="hl-1">  </span><span class="hl-10">viewport:</span><span class="hl-1"> </span><span class="hl-14">390</span><span class="hl-1">, </span><span class="hl-13">// Override default iframe width for this stage</span><br/><span class="hl-1">  </span><span class="hl-10">scenes:</span><span class="hl-1"> {</span><br/><span class="hl-1">    </span><span class="hl-0">MobileShell</span><span class="hl-10">:</span><span class="hl-1"> (</span><span class="hl-10">ctx</span><span class="hl-1">) </span><span class="hl-3">=&gt;</span><br/><span class="hl-1">      </span><span class="hl-0">AppShell</span><span class="hl-1">({</span><br/><span class="hl-1">        </span><span class="hl-10">colorScheme$:</span><span class="hl-1"> </span><span class="hl-10">ctx</span><span class="hl-1">.</span><span class="hl-10">colorScheme$</span><span class="hl-1">,</span><br/><span class="hl-1">        </span><span class="hl-10">locale$:</span><span class="hl-1"> </span><span class="hl-0">derived</span><span class="hl-1">(</span><span class="hl-10">ctx</span><span class="hl-1">.</span><span class="hl-10">globals$</span><span class="hl-1">, (</span><span class="hl-10">g</span><span class="hl-1">) </span><span class="hl-3">=&gt;</span><span class="hl-1"> </span><span class="hl-0">String</span><span class="hl-1">(</span><span class="hl-10">g</span><span class="hl-1">.</span><span class="hl-10">locale</span><span class="hl-1"> ?? </span><span class="hl-2">&quot;en&quot;</span><span class="hl-1">)),</span><br/><span class="hl-1">      }),</span><br/><span class="hl-1">    </span><span class="hl-10">TransparentBrand:</span><span class="hl-1"> {</span><br/><span class="hl-1">      </span><span class="hl-10">layout:</span><span class="hl-1"> </span><span class="hl-2">&quot;centered&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">      </span><span class="hl-10">globals:</span><span class="hl-1"> { </span><span class="hl-10">bg:</span><span class="hl-1"> </span><span class="hl-2">&quot;grid&quot;</span><span class="hl-1"> }, </span><span class="hl-13">// Enable checkerboard grid by default for this scene</span><br/><span class="hl-1">      </span><span class="hl-0">render</span><span class="hl-10">:</span><span class="hl-1"> () </span><span class="hl-3">=&gt;</span><span class="hl-1"> </span><span class="hl-0">BrandMark</span><span class="hl-1">(),</span><br/><span class="hl-1">    },</span><br/><span class="hl-1">  },</span><br/><span class="hl-1">});</span>
+</code><button type="button">Copy</button></pre>
+
+          <p>
+            Shorthand scene functions receive <code>(ctx)</code> directly (<code>ctx.globals$</code> and
+            <code>ctx.colorScheme$</code> are reactive <code>Readable</code> values), while scene objects pass
+            <code>(controls, ctx)</code> in DOM stages (<code>(args, controls, ctx)</code> in React stages).
+          </p>
+          <h2 id="react-" class="tsd-anchor-link">
+            React (<code>@embra/stage/react</code>)<a href="#react-" aria-label="Permalink" class="tsd-anchor-icon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
+            >
+          </h2>
+          <p>
+            <code>@embra/stage/react</code> supports React <code>&gt;=18</code> (<code>react</code> and
+            <code>react-dom</code> as optional peer dependencies). Include <code>.stage.tsx</code> files in
+            <code>stages/main.ts</code> (<code>import.meta.glob(&quot;./**/*.stage.{ts,tsx}&quot;)</code>). React stages
+            run in <code>&quot;args&quot;</code> mode, where <code>render(args, controls, ctx)</code> receives plain
+            snapshot values in <code>args</code> alongside the raw <code>controls</code> signals and <code>ctx</code>:
+          </p>
+          <pre
+          ><code class="tsx"><span class="hl-13">// stages/button.stage.tsx</span><br/><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">ctrl</span><span class="hl-1">, </span><span class="hl-10">defineStage</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@embra/stage/react&quot;</span><span class="hl-1">;</span><br/><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">Button</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;../src/Button&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-9">export</span><span class="hl-1"> </span><span class="hl-9">default</span><span class="hl-1"> </span><span class="hl-0">defineStage</span><span class="hl-1">({</span><br/><span class="hl-1">  </span><span class="hl-10">title:</span><span class="hl-1"> </span><span class="hl-2">&quot;Components/Button&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-10">scenes:</span><span class="hl-1"> {</span><br/><span class="hl-1">    </span><span class="hl-0">Overview</span><span class="hl-10">:</span><span class="hl-1"> () </span><span class="hl-3">=&gt;</span><span class="hl-1"> (</span><br/><span class="hl-1">      </span><span class="hl-4">&lt;</span><span class="hl-5">div</span><span class="hl-1"> </span><span class="hl-6">style</span><span class="hl-1">=</span><span class="hl-3">{</span><span class="hl-8">{ </span><span class="hl-10">display:</span><span class="hl-8"> </span><span class="hl-2">&quot;flex&quot;</span><span class="hl-8">, </span><span class="hl-10">gap:</span><span class="hl-8"> </span><span class="hl-2">&quot;12px&quot;</span><span class="hl-8"> }</span><span class="hl-3">}</span><span class="hl-4">&gt;</span><br/><span class="hl-1">        </span><span class="hl-4">&lt;</span><span class="hl-12">Button</span><span class="hl-1"> </span><span class="hl-6">variant</span><span class="hl-1">=</span><span class="hl-2">&quot;primary&quot;</span><span class="hl-4">&gt;</span><span class="hl-1">Primary</span><span class="hl-4">&lt;/</span><span class="hl-12">Button</span><span class="hl-4">&gt;</span><br/><span class="hl-1">        </span><span class="hl-4">&lt;</span><span class="hl-12">Button</span><span class="hl-1"> </span><span class="hl-6">variant</span><span class="hl-1">=</span><span class="hl-2">&quot;secondary&quot;</span><span class="hl-4">&gt;</span><span class="hl-1">Secondary</span><span class="hl-4">&lt;/</span><span class="hl-12">Button</span><span class="hl-4">&gt;</span><br/><span class="hl-1">        </span><span class="hl-4">&lt;</span><span class="hl-12">Button</span><span class="hl-1"> </span><span class="hl-6">disabled</span><span class="hl-4">&gt;</span><span class="hl-1">Disabled</span><span class="hl-4">&lt;/</span><span class="hl-12">Button</span><span class="hl-4">&gt;</span><br/><span class="hl-1">      </span><span class="hl-4">&lt;/</span><span class="hl-5">div</span><span class="hl-4">&gt;</span><br/><span class="hl-1">    ),</span><br/><span class="hl-1">    </span><span class="hl-10">Playground:</span><span class="hl-1"> {</span><br/><span class="hl-1">      </span><span class="hl-10">controls:</span><span class="hl-1"> {</span><br/><span class="hl-1">        </span><span class="hl-10">label:</span><span class="hl-1"> </span><span class="hl-10">ctrl</span><span class="hl-1">.</span><span class="hl-0">text</span><span class="hl-1">(</span><span class="hl-2">&quot;Save&quot;</span><span class="hl-1">),</span><br/><span class="hl-1">        </span><span class="hl-10">variant:</span><span class="hl-1"> </span><span class="hl-10">ctrl</span><span class="hl-1">.</span><span class="hl-0">select</span><span class="hl-1">([</span><span class="hl-2">&quot;primary&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;secondary&quot;</span><span class="hl-1">] </span><span class="hl-9">as</span><span class="hl-1"> </span><span class="hl-3">const</span><span class="hl-1">, </span><span class="hl-2">&quot;primary&quot;</span><span class="hl-1">),</span><br/><span class="hl-1">        </span><span class="hl-10">disabled:</span><span class="hl-1"> </span><span class="hl-10">ctrl</span><span class="hl-1">.</span><span class="hl-0">bool</span><span class="hl-1">(</span><span class="hl-3">false</span><span class="hl-1">),</span><br/><span class="hl-1">      },</span><br/><span class="hl-1">      </span><span class="hl-0">render</span><span class="hl-10">:</span><span class="hl-1"> ({ </span><span class="hl-10">label</span><span class="hl-1">, </span><span class="hl-10">variant</span><span class="hl-1">, </span><span class="hl-10">disabled</span><span class="hl-1"> }) </span><span class="hl-3">=&gt;</span><span class="hl-1"> (</span><br/><span class="hl-1">        </span><span class="hl-4">&lt;</span><span class="hl-12">Button</span><span class="hl-1"> </span><span class="hl-6">variant</span><span class="hl-1">=</span><span class="hl-3">{</span><span class="hl-10">variant</span><span class="hl-3">}</span><span class="hl-1"> </span><span class="hl-6">disabled</span><span class="hl-1">=</span><span class="hl-3">{</span><span class="hl-10">disabled</span><span class="hl-3">}</span><span class="hl-4">&gt;</span><br/><span class="hl-1">          </span><span class="hl-3">{</span><span class="hl-10">label</span><span class="hl-3">}</span><br/><span class="hl-1">        </span><span class="hl-4">&lt;/</span><span class="hl-12">Button</span><span class="hl-4">&gt;</span><br/><span class="hl-1">      ),</span><br/><span class="hl-1">    },</span><br/><span class="hl-1">  },</span><br/><span class="hl-1">});</span>
+</code><button type="button">Copy</button></pre>
+
+          <h3 id="shared-react-wrapper-" class="tsd-anchor-link">
+            Shared React Wrapper (<code>createReactRenderer</code>)<a
+              href="#shared-react-wrapper-"
+              aria-label="Permalink"
+              class="tsd-anchor-icon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
+            >
+          </h3>
+          <p>
+            For React projects that need global providers (theme, router, i18n, portal container), define a single
+            project-local helper (e.g. <code>stages/define-stage.tsx</code>) instead of repeating providers in every
+            <code>.stage.tsx</code> file:
+          </p>
+          <pre
+          ><code class="tsx"><span class="hl-13">// stages/define-stage.tsx</span><br/><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">createDefineStage</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@embra/stage&quot;</span><span class="hl-1">;</span><br/><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">createReactRenderer</span><span class="hl-1">, </span><span class="hl-10">ctrl</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@embra/stage/react&quot;</span><span class="hl-1">;</span><br/><span class="hl-9">import</span><span class="hl-1"> { </span><span class="hl-10">ThemeProvider</span><span class="hl-1"> } </span><span class="hl-9">from</span><span class="hl-1"> </span><span class="hl-2">&quot;../src/theme-provider&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-11">renderer</span><span class="hl-1"> = </span><span class="hl-0">createReactRenderer</span><span class="hl-1">({</span><br/><span class="hl-1">  </span><span class="hl-10">strictMode:</span><span class="hl-1"> </span><span class="hl-3">true</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-0">wrapper</span><span class="hl-10">:</span><span class="hl-1"> ({ </span><span class="hl-10">globals</span><span class="hl-1">, </span><span class="hl-10">children</span><span class="hl-1"> }) </span><span class="hl-3">=&gt;</span><span class="hl-1"> (</span><br/><span class="hl-1">    </span><span class="hl-4">&lt;</span><span class="hl-12">ThemeProvider</span><span class="hl-1"> </span><span class="hl-6">theme</span><span class="hl-1">=</span><span class="hl-3">{</span><span class="hl-0">String</span><span class="hl-8">(</span><span class="hl-10">globals</span><span class="hl-8">.</span><span class="hl-10">theme</span><span class="hl-8"> </span><span class="hl-1">??</span><span class="hl-8"> </span><span class="hl-2">&quot;light&quot;</span><span class="hl-8">)</span><span class="hl-3">}</span><span class="hl-1"> </span><span class="hl-6">locale</span><span class="hl-1">=</span><span class="hl-3">{</span><span class="hl-0">String</span><span class="hl-8">(</span><span class="hl-10">globals</span><span class="hl-8">.</span><span class="hl-10">locale</span><span class="hl-8"> </span><span class="hl-1">??</span><span class="hl-8"> </span><span class="hl-2">&quot;en&quot;</span><span class="hl-8">)</span><span class="hl-3">}</span><span class="hl-4">&gt;</span><br/><span class="hl-1">      </span><span class="hl-3">{</span><span class="hl-10">children</span><span class="hl-3">}</span><br/><span class="hl-1">    </span><span class="hl-4">&lt;/</span><span class="hl-12">ThemeProvider</span><span class="hl-4">&gt;</span><br/><span class="hl-1">  ),</span><br/><span class="hl-1">});</span><br/><br/><span class="hl-9">export</span><span class="hl-1"> </span><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-11">defineStage</span><span class="hl-1"> = </span><span class="hl-0">createDefineStage</span><span class="hl-1">(</span><span class="hl-10">renderer</span><span class="hl-1">);</span><br/><span class="hl-9">export</span><span class="hl-1"> { </span><span class="hl-10">ctrl</span><span class="hl-1"> };</span>
+</code><button type="button">Copy</button></pre>
+
+          <p>
+            Individual React stages then import <code>{ ctrl, defineStage }</code> from
+            <code>&quot;./define-stage&quot;</code> and render components directly without wrapper boilerplate.
+          </p>
+          <h2 id="custom-renderers" class="tsd-anchor-link">
+            Custom Renderers<a href="#custom-renderers" aria-label="Permalink" class="tsd-anchor-icon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
+            >
+          </h2>
+          <p>
+            Pass any <code>Renderer&lt;TOutput, TMode&gt;</code> (<code
+              >mode: &quot;controls&quot; | &quot;args&quot;</code
+            >) to <code>createDefineStage(renderer)</code> to integrate other frameworks alongside DOM and React stages
+            in the same workbench.
+          </p>
+          <h2 id="url-modes-agent-verification" class="tsd-anchor-link">
+            URL Modes &amp; Agent Verification<a
+              href="#url-modes-agent-verification"
+              aria-label="Permalink"
+              class="tsd-anchor-icon"
               ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
             >
           </h2>
@@ -271,19 +601,19 @@
               <tr>
                 <td>
                   <code
-                    >?stage=&lt;id&gt;&amp;scene=&lt;name&gt;&amp;env=&lt;id&gt;&amp;w=&lt;px&gt;&amp;h=&lt;px&gt;&amp;c.&lt;k&gt;=&lt;v&gt;</code
+                    >?stage=&lt;id&gt;&amp;scene=&lt;name&gt;&amp;g.&lt;k&gt;=&lt;v&gt;&amp;w=&lt;px&gt;&amp;h=&lt;px&gt;&amp;c.&lt;k&gt;=&lt;v&gt;</code
                   >
                 </td>
                 <td><strong>Shell</strong></td>
                 <td>
-                  Default workbench UI with sidebar tree, toolbar presets, resizable iframe, Controls, Diagnostics, and
-                  <strong>Copy for Agent</strong>
+                  Default workbench UI with sidebar tree, Settings popover, configurable toolbar slots, fixed core
+                  actions, Controls &amp; Diagnostics
                 </td>
               </tr>
               <tr>
                 <td>
                   <code
-                    >?canvas=1&amp;stage=&lt;id&gt;&amp;scene=&lt;name&gt;&amp;env=&lt;id&gt;&amp;c.&lt;k&gt;=&lt;v&gt;</code
+                    >?canvas=1&amp;stage=&lt;id&gt;&amp;scene=&lt;name&gt;&amp;g.&lt;k&gt;=&lt;v&gt;&amp;c.&lt;k&gt;=&lt;v&gt;</code
                   >
                 </td>
                 <td><strong>Canvas</strong></td>
@@ -292,7 +622,7 @@
               <tr>
                 <td>
                   <code
-                    >?check=1&amp;stage=&lt;id&gt;&amp;filter=&lt;substr&gt;&amp;env=&lt;id&gt;&amp;w=&lt;px&gt;&amp;h=&lt;px&gt;</code
+                    >?check=1&amp;stage=&lt;id&gt;&amp;filter=&lt;substr&gt;&amp;g.&lt;k&gt;=&lt;v&gt;&amp;w=&lt;px&gt;&amp;h=&lt;px&gt;</code
                   >
                 </td>
                 <td><strong>Check</strong></td>
@@ -309,14 +639,12 @@
             directory prefix (<code>stageId.startsWith(&quot;button/&quot;)</code>). Scene names must not contain
             <code>/</code>.
           </p>
-          <h2 id="agent-automation-api-" class="tsd-anchor-link">
-            Agent &amp; Automation API (<code>window.__EMBRA_STAGE__</code>)<a
-              href="#agent-automation-api-"
-              aria-label="Permalink"
-              class="tsd-anchor-icon"
+          <h3 id="_" class="tsd-anchor-link">
+            <code>window.__EMBRA_STAGE__</code
+            ><a href="#_" aria-label="Permalink" class="tsd-anchor-icon"
               ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
             >
-          </h2>
+          </h3>
           <p>Available in both Shell and Canvas windows (all methods return a <code>Promise</code>):</p>
           <table>
             <thead>
@@ -338,7 +666,8 @@
                 <td>
                   Returns
                   <code
-                    >{ stage, scene, env, viewport, mounted, controls, errors, leakTracking, leakCount, leaks }</code
+                    >{ stage, scene, globals, viewport, mounted, controls, errors, leakTracking, leakCount, leaks
+                    }</code
                   >
                 </td>
               </tr>
@@ -365,15 +694,49 @@
             <code>leakTracking</code> probes whether <code>@embra/disposable/debug</code> tracking is active in the
             current build (<code>&quot;active&quot;</code> in dev for DOM stages, <code>&quot;inactive&quot;</code> in
             production builds where dev diagnostics are pruned, and <code>&quot;not-applicable&quot;</code> for
-            React/non-scope renderers).
+            React/non-scope renderers). In the Shell UI, runtime errors are captured automatically and surface in the
+            top-right badge and <strong>Diagnostics</strong> panel; use the header mount/unmount toggle in
+            <strong>Diagnostics</strong> to settle and inspect leak snapshots interactively, or
+            <strong>Copy for Agent</strong> in the toolbar to export the current state and repro links.
           </p>
-          <h2 id="try-locally-in-this-repo" class="tsd-anchor-link">
-            Try Locally in This Repo<a href="#try-locally-in-this-repo" aria-label="Permalink" class="tsd-anchor-icon"
+          <h2 id="design-contracts" class="tsd-anchor-link">
+            Design Contracts<a href="#design-contracts" aria-label="Permalink" class="tsd-anchor-icon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
+            >
+          </h2>
+          <ul>
+            <li>
+              <strong>Configure shared defaults once</strong>: Put <code>layout</code>, <code>viewport</code>, base
+              <code>setup</code>, <code>toolbar</code>, and React wrappers in <code>stages/main.ts</code> (and a shared
+              <code>createReactRenderer</code> module)—avoid repeating them per stage.
+            </li>
+            <li>
+              <strong>Keep <code>import.meta.glob</code> lazy</strong>: Do not pass <code>{ eager: true }</code>, so
+              Shell frames stay completely isolated from component modules.
+            </li>
+            <li>
+              <strong>Isolate optional theme CSS</strong>: Load optional stylesheets via <code>themeTool</code> (<code
+                >load</code
+              >) or <code>setup</code> so <code>?canvas=1&amp;g.theme=unstyled</code> stays unpolluted when CSS code
+              splitting is enabled.
+            </li>
+            <li>
+              <strong>Keep scene names path-safe</strong>: Scene keys must not contain <code>/</code> because URLs and
+              <code>?check=1</code> reports address scenes by <code>${stageId}/${sceneName}</code>.
+            </li>
+            <li>
+              <strong>Verify leaks in dev builds</strong>: Production builds prune dev-only scope tracking (<code
+                >leakTracking: &quot;inactive&quot;</code
+              >), so run <code>?check=1</code> or <code>test:browser</code> against dev builds for leak verification.
+            </li>
+          </ul>
+          <h2 id="local-development" class="tsd-anchor-link">
+            Local Development<a href="#local-development" aria-label="Permalink" class="tsd-anchor-icon"
               ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a
             >
           </h2>
           <pre
-          ><code class="sh"><span class="hl-11"># Start the local Vite workbench with HMR over src/ (dev mode with active leak tracking)</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">run</span><span class="hl-1"> </span><span class="hl-2">stage</span><br/><br/><span class="hl-11"># Or build &amp; preview the production stage bundle</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">run</span><span class="hl-1"> </span><span class="hl-2">stage:build</span><span class="hl-1"> &amp;&amp; </span><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">run</span><span class="hl-1"> </span><span class="hl-2">stage:preview</span><br/><br/><span class="hl-11"># Run built-in browser verification reports</span><br/><span class="hl-11"># http://localhost:5173/stage.html?check=1&amp;stage=dom-demo</span><br/><span class="hl-11"># http://localhost:5173/stage.html?check=1&amp;stage=react-demo</span><br/><br/><span class="hl-11"># Run lint, type-check, 100%-coverage unit tests, and package build</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">run</span><span class="hl-1"> </span><span class="hl-2">check</span><br/><br/><span class="hl-11"># Run headless Chromium verification across dev and production builds</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">run</span><span class="hl-1"> </span><span class="hl-2">test:browser</span>
+          ><code class="sh"><span class="hl-13"># Start the local Vite workbench (`vite stages`) in dev mode with active leak tracking</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">run</span><span class="hl-1"> </span><span class="hl-2">stage</span><br/><br/><span class="hl-13"># Or build &amp; preview the production stage bundle</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">run</span><span class="hl-1"> </span><span class="hl-2">stage:build</span><span class="hl-1"> &amp;&amp; </span><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">run</span><span class="hl-1"> </span><span class="hl-2">stage:preview</span><br/><br/><span class="hl-13"># Run built-in browser verification reports</span><br/><span class="hl-13"># http://localhost:5173/?check=1&amp;stage=dom-demo</span><br/><span class="hl-13"># http://localhost:5173/?check=1&amp;stage=react-demo</span><br/><br/><span class="hl-13"># Run lint, type-check, 100%-coverage unit tests, and package build</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">run</span><span class="hl-1"> </span><span class="hl-2">check</span><br/><br/><span class="hl-13"># Run headless Chromium verification across dev and production builds</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">run</span><span class="hl-1"> </span><span class="hl-2">test:browser</span>
 </code><button type="button">Copy</button></pre>
 
           <h2 id="license" class="tsd-anchor-link">
@@ -430,23 +793,51 @@
                 <li>
                   <ul>
                     <li>
-                      <a href="#1-host-entry-"
-                        ><span>1. <wbr>Host <wbr>Entry ( + )</span></a
+                      <a href="#1-workbench-entry-"
+                        ><span>1. <wbr>Workbench <wbr>Entry ( + )</span></a
                       >
                     </li>
                     <li>
-                      <a href="#2-define-a-dom-stage-"
-                        ><span>2. <wbr>Define a <wbr>DOM <wbr>Stage ()</span></a
+                      <a href="#2-write-a-stage-"
+                        ><span>2. <wbr>Write a <wbr>Stage ()</span></a
                       >
                     </li>
                     <li>
-                      <a href="#3-define-a-react-stage-"
-                        ><span>3. <wbr>Define a <wbr>React <wbr>Stage ()</span></a
+                      <a href="#3-run-verify"
+                        ><span>3. <wbr>Run &amp; <wbr>Verify</span></a
+                      >
+                    </li>
+                  </ul>
+                </li>
+                <li>
+                  <a href="#global-configuration"
+                    ><span>Global <wbr>Configuration</span></a
+                  >
+                </li>
+                <li>
+                  <ul>
+                    <li>
+                      <a href="#shared-canvas-setup-"
+                        ><span>Shared <wbr>Canvas <wbr>Setup ()</span></a
                       >
                     </li>
                     <li>
-                      <a href="#4-custom-renderers"
-                        ><span>4. <wbr>Custom <wbr>Renderers</span></a
+                      <a href="#static-sidebar-manifest-"
+                        ><span>Static <wbr>Sidebar <wbr>Manifest ()</span></a
+                      >
+                    </li>
+                  </ul>
+                </li>
+                <li>
+                  <a href="#toolbar-built-in-tools-"
+                    ><span>Toolbar &amp; <wbr>Built-<wbr>in <wbr>Tools ()</span></a
+                  >
+                </li>
+                <li>
+                  <ul>
+                    <li>
+                      <a href="#icons-custom-tools-"
+                        ><span>Icons () &amp; <wbr>Custom <wbr>Tools ()</span></a
                       >
                     </li>
                   </ul>
@@ -455,18 +846,47 @@
                   <a href="#controls"><span>Controls</span></a>
                 </li>
                 <li>
-                  <a href="#url-modes"
-                    ><span>URL <wbr>Modes</span></a
+                  <a href="#stage-scene-overrides"
+                    ><span>Stage &amp; <wbr>Scene <wbr>Overrides</span></a
                   >
                 </li>
                 <li>
-                  <a href="#agent-automation-api-"
-                    ><span>Agent &amp; <wbr>Automation <wbr>API ()</span></a
+                  <a href="#react-"><span>React ()</span></a>
+                </li>
+                <li>
+                  <ul>
+                    <li>
+                      <a href="#shared-react-wrapper-"
+                        ><span>Shared <wbr>React <wbr>Wrapper ()</span></a
+                      >
+                    </li>
+                  </ul>
+                </li>
+                <li>
+                  <a href="#custom-renderers"
+                    ><span>Custom <wbr>Renderers</span></a
                   >
                 </li>
                 <li>
-                  <a href="#try-locally-in-this-repo"
-                    ><span>Try <wbr>Locally in <wbr>This <wbr>Repo</span></a
+                  <a href="#url-modes-agent-verification"
+                    ><span>URL <wbr>Modes &amp; <wbr>Agent <wbr>Verification</span></a
+                  >
+                </li>
+                <li>
+                  <ul>
+                    <li>
+                      <a href="#_"><span></span></a>
+                    </li>
+                  </ul>
+                </li>
+                <li>
+                  <a href="#design-contracts"
+                    ><span>Design <wbr>Contracts</span></a
+                  >
+                </li>
+                <li>
+                  <a href="#local-development"
+                    ><span>Local <wbr>Development</span></a
                   >
                 </li>
                 <li>

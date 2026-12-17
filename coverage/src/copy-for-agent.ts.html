@@ -135,12 +135,36 @@
 <a name='L59'></a><a href='#L59'>59</a>
 <a name='L60'></a><a href='#L60'>60</a>
 <a name='L61'></a><a href='#L61'>61</a>
-<a name='L62'></a><a href='#L62'>62</a></td><td class="line-coverage quiet"><span class="cline-any cline-neutral">&nbsp;</span>
+<a name='L62'></a><a href='#L62'>62</a>
+<a name='L63'></a><a href='#L63'>63</a>
+<a name='L64'></a><a href='#L64'>64</a>
+<a name='L65'></a><a href='#L65'>65</a>
+<a name='L66'></a><a href='#L66'>66</a>
+<a name='L67'></a><a href='#L67'>67</a></td><td class="line-coverage quiet"><span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">6x</span>
+<span class="cline-any cline-yes">6x</span>
+<span class="cline-any cline-yes">6x</span>
+<span class="cline-any cline-yes">6x</span>
+<span class="cline-any cline-yes">6x</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">6x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -153,22 +177,8 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-yes">6x</span>
-<span class="cline-any cline-yes">6x</span>
-<span class="cline-any cline-yes">6x</span>
-<span class="cline-any cline-yes">6x</span>
-<span class="cline-any cline-yes">6x</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-yes">6x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-yes">6x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -197,7 +207,7 @@
 <span class="cline-any cline-yes">6x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span></td><td class="text"><pre class="prettyprint lang-js">import { diffNonDefaultControls } from "./controls";
-import type { ControlSchema, StageStatus } from "./types";
+import type { ControlSchema, StageStatus, StageTool } from "./types";
 import { buildCanvasUrl, buildShellUrl } from "./url";
 &nbsp;
 export interface CopyForAgentContext {
@@ -205,7 +215,8 @@ export interface CopyForAgentContext {
   readonly stageId: string | null;
   readonly file: string | null;
   readonly sceneName: string | null;
-  readonly envId: string | null;
+  readonly tools?: readonly StageTool&lt;any&gt;[];
+  readonly baselineGlobals?: Readonly&lt;Record&lt;string, unknown&gt;&gt;;
   readonly width: number | null;
   readonly height: number | null;
   readonly schema: ControlSchema;
@@ -222,7 +233,9 @@ export function formatCopyForAgent(ctx: CopyForAgentContext): string {
   const shellUrl = buildShellUrl(ctx.baseHref, {
     stage: ctx.stageId,
     scene: ctx.sceneName,
-    env: ctx.envId,
+    tools: ctx.tools,
+    baselineGlobals: ctx.baselineGlobals,
+    globals: ctx.status.globals,
     width: shellW,
     height: shellH,
     schema: ctx.schema,
@@ -232,7 +245,9 @@ export function formatCopyForAgent(ctx: CopyForAgentContext): string {
   const canvasUrl = buildCanvasUrl(ctx.baseHref, {
     stage: ctx.stageId,
     scene: ctx.sceneName,
-    env: ctx.envId,
+    tools: ctx.tools,
+    baselineGlobals: ctx.baselineGlobals,
+    globals: ctx.status.globals,
     schema: ctx.schema,
     controls: ctx.status.controls,
   });
@@ -241,7 +256,7 @@ export function formatCopyForAgent(ctx: CopyForAgentContext): string {
   const lines: string[] = [
     `Stage/Scene: ${sceneId}`,
     `File: ${ctx.file ?? "(unknown)"}`,
-    `Env: ${ctx.envId ?? "(default)"}`,
+    `Globals: ${Object.keys(ctx.status.globals).length &gt; 0 ? JSON.stringify(ctx.status.globals) : "{}"}`,
     `Viewport: ${measuredW}x${measuredH}`,
     `Mounted: ${ctx.status.mounted ? "yes" : "no"}`,
     `Controls (non-default): ${Object.keys(nonDefault).length &gt; 0 ? JSON.stringify(nonDefault) : "{}"}`,
@@ -264,7 +279,7 @@ export function formatCopyForAgent(ctx: CopyForAgentContext): string {
             <div class='footer quiet pad2 space-top1 center small'>
                 Code coverage generated by
                 <a href="https://vitest.dev/" target="_blank" rel="noopener noreferrer">Vitest</a>
-                at 2026-12-16T07:13:58.532Z
+                at 2026-12-17T15:29:23.140Z
             </div>
         <script src="../prettify.js"></script>
         <script>

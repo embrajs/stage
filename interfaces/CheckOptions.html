@@ -63,10 +63,14 @@
         </div>
         <div class="tsd-signature">
           <span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">CheckOptions</span>
-          <span class="tsd-signature-symbol">{</span><br>    <a class="tsd-kind-property" href="#env">env</a
+          <span class="tsd-signature-symbol">{</span><br>    <a class="tsd-kind-property" href="#filter">filter</a
           ><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span
-          ><span class="tsd-signature-symbol">;</span><br>    <a class="tsd-kind-property" href="#filter">filter</a
-          ><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span
+          ><span class="tsd-signature-symbol">;</span><br>    <a class="tsd-kind-property" href="#globals">globals</a
+          ><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">Readonly</span
+          ><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">Record</span
+          ><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span
+          ><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">unknown</span
+          ><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">&gt;</span
           ><span class="tsd-signature-symbol">;</span><br>    <a class="tsd-kind-property" href="#height">height</a
           ><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span
           ><span class="tsd-signature-symbol">;</span><br>    <a class="tsd-kind-property" href="#stage">stage</a
@@ -82,8 +86,8 @@
           <ul>
             <li>
               Defined in
-              <a href="https://github.com/embrajs/stage/blob/dd7a8ccf5e6ba3c918ee64192ac605be27fa9c7e/src/types.ts#L194"
-                >types.ts:194</a
+              <a href="https://github.com/embrajs/stage/blob/701d4c90aed75a1cdd0325f201d3c1cde934df39/src/types.ts#L360"
+                >types.ts:360</a
               >
             </li>
           </ul>
@@ -107,15 +111,15 @@
                     >
                   </h3>
                   <div class="tsd-index-list">
-                    <a href="#env" class="tsd-index-link"
-                      ><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property">
-                        <use href="../assets/icons.svg#icon-1024"></use>
-                      </svg><span>env?</span></a
-                    >
                     <a href="#filter" class="tsd-index-link"
                       ><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property">
                         <use href="../assets/icons.svg#icon-1024"></use>
                       </svg><span>filter?</span></a
+                    >
+                    <a href="#globals" class="tsd-index-link"
+                      ><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property">
+                        <use href="../assets/icons.svg#icon-1024"></use>
+                      </svg><span>globals?</span></a
                     >
                     <a href="#height" class="tsd-index-link"
                       ><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property">
@@ -156,31 +160,6 @@
           </summary>
           <section>
             <section class="tsd-panel tsd-member">
-              <h3 class="tsd-anchor-link" id="env">
-                <code class="tsd-tag">Optional</code> <code class="tsd-tag">Readonly</code><span>env</span
-                ><a href="#env" aria-label="Permalink" class="tsd-anchor-icon"
-                  ><svg viewBox="0 0 24 24" aria-hidden="true">
-                    <use href="../assets/icons.svg#icon-anchor"></use>
-                  </svg></a
-                >
-              </h3>
-              <div class="tsd-signature">
-                <span class="tsd-kind-property">env</span><span class="tsd-signature-symbol">?:</span>
-                <span class="tsd-signature-type">string</span>
-              </div>
-              <aside class="tsd-sources">
-                <ul>
-                  <li>
-                    Defined in
-                    <a
-                      href="https://github.com/embrajs/stage/blob/dd7a8ccf5e6ba3c918ee64192ac605be27fa9c7e/src/types.ts#L197"
-                      >types.ts:197</a
-                    >
-                  </li>
-                </ul>
-              </aside>
-            </section>
-            <section class="tsd-panel tsd-member">
               <h3 class="tsd-anchor-link" id="filter">
                 <code class="tsd-tag">Optional</code> <code class="tsd-tag">Readonly</code><span>filter</span
                 ><a href="#filter" aria-label="Permalink" class="tsd-anchor-icon"
@@ -198,8 +177,37 @@
                   <li>
                     Defined in
                     <a
-                      href="https://github.com/embrajs/stage/blob/dd7a8ccf5e6ba3c918ee64192ac605be27fa9c7e/src/types.ts#L196"
-                      >types.ts:196</a
+                      href="https://github.com/embrajs/stage/blob/701d4c90aed75a1cdd0325f201d3c1cde934df39/src/types.ts#L362"
+                      >types.ts:362</a
+                    >
+                  </li>
+                </ul>
+              </aside>
+            </section>
+            <section class="tsd-panel tsd-member">
+              <h3 class="tsd-anchor-link" id="globals">
+                <code class="tsd-tag">Optional</code> <code class="tsd-tag">Readonly</code><span>globals</span
+                ><a href="#globals" aria-label="Permalink" class="tsd-anchor-icon"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <use href="../assets/icons.svg#icon-anchor"></use>
+                  </svg></a
+                >
+              </h3>
+              <div class="tsd-signature">
+                <span class="tsd-kind-property">globals</span><span class="tsd-signature-symbol">?:</span>
+                <span class="tsd-signature-type">Readonly</span><span class="tsd-signature-symbol">&lt;</span
+                ><span class="tsd-signature-type">Record</span><span class="tsd-signature-symbol">&lt;</span
+                ><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span>
+                <span class="tsd-signature-type">unknown</span><span class="tsd-signature-symbol">&gt;</span
+                ><span class="tsd-signature-symbol">&gt;</span>
+              </div>
+              <aside class="tsd-sources">
+                <ul>
+                  <li>
+                    Defined in
+                    <a
+                      href="https://github.com/embrajs/stage/blob/701d4c90aed75a1cdd0325f201d3c1cde934df39/src/types.ts#L363"
+                      >types.ts:363</a
                     >
                   </li>
                 </ul>
@@ -223,8 +231,8 @@
                   <li>
                     Defined in
                     <a
-                      href="https://github.com/embrajs/stage/blob/dd7a8ccf5e6ba3c918ee64192ac605be27fa9c7e/src/types.ts#L199"
-                      >types.ts:199</a
+                      href="https://github.com/embrajs/stage/blob/701d4c90aed75a1cdd0325f201d3c1cde934df39/src/types.ts#L365"
+                      >types.ts:365</a
                     >
                   </li>
                 </ul>
@@ -248,8 +256,8 @@
                   <li>
                     Defined in
                     <a
-                      href="https://github.com/embrajs/stage/blob/dd7a8ccf5e6ba3c918ee64192ac605be27fa9c7e/src/types.ts#L195"
-                      >types.ts:195</a
+                      href="https://github.com/embrajs/stage/blob/701d4c90aed75a1cdd0325f201d3c1cde934df39/src/types.ts#L361"
+                      >types.ts:361</a
                     >
                   </li>
                 </ul>
@@ -273,8 +281,8 @@
                   <li>
                     Defined in
                     <a
-                      href="https://github.com/embrajs/stage/blob/dd7a8ccf5e6ba3c918ee64192ac605be27fa9c7e/src/types.ts#L200"
-                      >types.ts:200</a
+                      href="https://github.com/embrajs/stage/blob/701d4c90aed75a1cdd0325f201d3c1cde934df39/src/types.ts#L366"
+                      >types.ts:366</a
                     >
                   </li>
                 </ul>
@@ -298,8 +306,8 @@
                   <li>
                     Defined in
                     <a
-                      href="https://github.com/embrajs/stage/blob/dd7a8ccf5e6ba3c918ee64192ac605be27fa9c7e/src/types.ts#L198"
-                      >types.ts:198</a
+                      href="https://github.com/embrajs/stage/blob/701d4c90aed75a1cdd0325f201d3c1cde934df39/src/types.ts#L364"
+                      >types.ts:364</a
                     >
                   </li>
                 </ul>
@@ -346,14 +354,14 @@
                   >Properties
                 </summary>
                 <div>
-                  <a href="#env"
-                    ><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property">
-                      <use href="../assets/icons.svg#icon-1024"></use>
-                    </svg><span>env</span></a
-                  ><a href="#filter"
+                  <a href="#filter"
                     ><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property">
                       <use href="../assets/icons.svg#icon-1024"></use>
                     </svg><span>filter</span></a
+                  ><a href="#globals"
+                    ><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property">
+                      <use href="../assets/icons.svg#icon-1024"></use>
+                    </svg><span>globals</span></a
                   ><a href="#height"
                     ><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property">
                       <use href="../assets/icons.svg#icon-1024"></use>
