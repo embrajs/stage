@@ -191,13 +191,22 @@ describe("shell UI & createStage", () => {
     rangeInput.value = "6";
     rangeInput.dispatchEvent(new Event("input"));
 
-    const selects = shadow.querySelectorAll("select");
-    const envSelect = selects[0] as HTMLSelectElement;
-    const ctrlSelect = selects[1] as HTMLSelectElement;
+    const envSelect = shadow.querySelector('select[aria-label="Environment"]') as HTMLSelectElement;
+    const backdropSelect = shadow.querySelector('select[aria-label="Canvas backdrop"]') as HTMLSelectElement;
+    const ctrlSelect = shadow.querySelector(".controls-grid select") as HTMLSelectElement;
     vi.spyOn(ctrlSelect, "value", "get").mockReturnValueOnce("99");
     ctrlSelect.dispatchEvent(new Event("change"));
     ctrlSelect.value = "2"; // "lg"
     ctrlSelect.dispatchEvent(new Event("change"));
+
+    backdropSelect.value = "dark";
+    backdropSelect.dispatchEvent(new Event("change"));
+    flush();
+    expect(shadow.querySelector(".frame-shell")?.getAttribute("data-backdrop")).toBe("dark");
+    backdropSelect.value = "grid";
+    backdropSelect.dispatchEvent(new Event("change"));
+    flush();
+    expect(shadow.querySelector(".frame-shell")?.getAttribute("data-backdrop")).toBe("grid");
 
     await new Promise((r) => setTimeout(r, 10));
     expect(handle1.setControls).toHaveBeenCalledWith({ label: "Typed" });
@@ -213,12 +222,14 @@ describe("shell UI & createStage", () => {
       return btn;
     };
 
-    await findBtn("Unmount").click();
+    const unmountBtn = shadow.querySelector('button[aria-label="Unmount"]') as HTMLButtonElement;
+    await unmountBtn.click();
     await new Promise((r) => setTimeout(r, 10));
     expect(handle1.unmount).toHaveBeenCalledTimes(1);
     expect(shadow.querySelector(".status-dot")?.getAttribute("data-tone")).toBe("pass");
 
-    await findBtn("Mount").click();
+    const mountBtn = shadow.querySelector('button[aria-label="Mount"]') as HTMLButtonElement;
+    await mountBtn.click();
     await new Promise((r) => setTimeout(r, 10));
     expect(handle1.mount).toHaveBeenCalledTimes(1);
 
@@ -318,10 +329,48 @@ describe("shell UI & createStage", () => {
     flush();
     expect(iframe.getAttribute("data-dragging")).toBe("false");
 
-    // Inspector toggle
-    findBtn("Inspector").click();
+    // Inspector toggle & Shell theme toggle
+    const shellEl = shadow.querySelector(".shell");
+    expect(shellEl?.getAttribute("data-shell-theme")).toBe("light");
+    const themeBtn = shadow.querySelector('button[aria-label="Toggle shell theme"]') as HTMLButtonElement;
+    themeBtn.click();
     flush();
-    expect(shadow.querySelector(".shell")?.getAttribute("data-inspector")).toBe("closed");
+    expect(shellEl?.getAttribute("data-shell-theme")).toBe("dark");
+    themeBtn.click();
+    flush();
+    expect(shellEl?.getAttribute("data-shell-theme")).toBe("light");
+
+    const inspectorBtn = shadow.querySelector('button[aria-label="Toggle inspector"]') as HTMLButtonElement;
+    inspectorBtn.click();
+    flush();
+    expect(shellEl?.getAttribute("data-inspector")).toBe("closed");
+
+    // Sidebar filter (matches stage ID, title, scene, and empty state)
+    const filterInput = shadow.querySelector('input[aria-label="Filter stages"]') as HTMLInputElement;
+    filterInput.value = "UI/Button";
+    filterInput.dispatchEvent(new Event("input"));
+    flush();
+    expect(shadow.querySelectorAll(".tree-stage-btn")).toHaveLength(1);
+
+    filterInput.value = "Disabled";
+    filterInput.dispatchEvent(new Event("input"));
+    flush();
+    expect(shadow.querySelectorAll(".tree-stage-btn")).toHaveLength(1);
+
+    filterInput.value = "sash";
+    filterInput.dispatchEvent(new Event("input"));
+    flush();
+    expect(shadow.querySelectorAll(".tree-stage-btn")).toHaveLength(1);
+
+    filterInput.value = "nonexistent-xyz";
+    filterInput.dispatchEvent(new Event("input"));
+    flush();
+    expect(shadow.querySelector(".tree-empty")?.textContent).toBe("No matching stages");
+
+    filterInput.value = "";
+    filterInput.dispatchEvent(new Event("input"));
+    flush();
+    expect(shadow.querySelectorAll(".tree-stage-btn")).toHaveLength(3);
 
     // Query active status while handle1 is connected (before switching stages/envs)
     expect((await api.status()).stage).toBe("button");
@@ -332,6 +381,41 @@ describe("shell UI & createStage", () => {
     sceneBtns[1].click(); // Disabled
     flush();
     expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("scene")).toBe("Disabled");
+
+    // Sidebar keeps expanded stages open across switches and toggles manual collapse/expand
+    const buttonStageBtn = Array.from(shadow.querySelectorAll(".tree-stage-btn")).find(
+      (b) => b.textContent === "Button",
+    ) as HTMLButtonElement;
+    const sashBtn = Array.from(shadow.querySelectorAll(".tree-stage-btn")).find((b) =>
+      b.textContent?.includes("sash"),
+    ) as HTMLButtonElement;
+    expect(buttonStageBtn.getAttribute("data-open")).toBe("true");
+
+    sashBtn.click(); // switch to sash -> UI/Button stays expanded
+    flush();
+    expect(buttonStageBtn.getAttribute("data-open")).toBe("true");
+    expect(shadow.querySelectorAll(".tree-scene-btn")).toHaveLength(2);
+
+    buttonStageBtn.click(); // re-select UI/Button (already open)
+    flush();
+    expect(buttonStageBtn.getAttribute("data-open")).toBe("true");
+
+    buttonStageBtn.click(); // active with scenes -> collapses
+    flush();
+    expect(buttonStageBtn.getAttribute("data-open")).toBe("false");
+
+    buttonStageBtn.click(); // active & collapsed -> re-expands
+    flush();
+    expect(buttonStageBtn.getAttribute("data-open")).toBe("true");
+
+    buttonStageBtn.click(); // collapse while active
+    flush();
+    sashBtn.click(); // switch away
+    flush();
+    buttonStageBtn.click(); // click collapsed inactive stage -> re-expands & selects it
+    flush();
+    expect(buttonStageBtn.getAttribute("data-open")).toBe("true");
+    expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("stage")).toBe("button");
 
     // Switch env -> reloads iframe with new frameId, stale channel1 messages ignored, same env no-op
     envSelect.value = "dark";
@@ -361,9 +445,6 @@ describe("shell UI & createStage", () => {
     expect((await api.status()).stage).toBe("button");
 
     // Switch stage via sidebar button
-    const sashBtn = Array.from(shadow.querySelectorAll(".tree-stage-btn")).find((b) =>
-      b.textContent?.includes("sash"),
-    ) as HTMLButtonElement;
     sashBtn.click();
     flush();
     expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("stage")).toBe("primitives/sash");
@@ -432,11 +513,175 @@ describe("shell UI & createStage", () => {
     const canvasApi2 = await createStage({ target: canvasWin2.target, stages: {} }, canvasWin2.win);
     expect((await canvasApi2.list()).stages).toEqual([]);
 
-    // Default currentWindow = window fallback via createStage
+    // Default currentWindow = window fallback via createStage (and reuse existing shadowRoot)
     const defaultTarget = document.createElement("div");
     const defaultApi = (await createStage({ target: defaultTarget, stages: {} })) as Awaited<
       ReturnType<typeof createStage>
     > & { dispose(): void };
     defaultApi.dispose();
+    const defaultApi2 = (await createStage({ target: defaultTarget, stages: {} })) as Awaited<
+      ReturnType<typeof createStage>
+    > & { dispose(): void };
+    defaultApi2.dispose();
+    const headlessApi = (await createStage({ target: null, stages: {} }, createShellWindow().win)) as Awaited<
+      ReturnType<typeof createStage>
+    > & { dispose(): void };
+    headlessApi.dispose();
+  });
+
+  it("supports static manifest, background discovery merge, nested title folders, and dispose cancellation", async () => {
+    // 1. Complete manifest skips background discovery and builds nested case-merged folders
+    const full = createShellWindow();
+    const fullApi = (await createStage(
+      {
+        target: full.target,
+        root: "stages",
+        timeoutMs: 20,
+        stages: {
+          "./stages/primitives/sash.stage.ts": async () => ({ default: {} }),
+          "./stages/primitives/grid.stage.ts": async () => ({ default: {} }),
+          "./stages/atoms/icon.stage.ts": async () => ({ default: {} }),
+        },
+        manifest: {
+          "primitives/sash": { title: "Primitives/Sash", scenes: ["Overview"] },
+          "primitives/grid": { title: "Primitives/Grid", scenes: ["Overview"] },
+          "atoms/icon": { title: "Design/Atoms/Icon", scenes: ["Overview"] },
+        },
+      },
+      full.win,
+    )) as Awaited<ReturnType<typeof createStage>> & { dispose(): void };
+
+    const fullShadow = full.target.shadowRoot;
+    if (!fullShadow) throw new Error("Expected full shadowRoot");
+    const folderSummaries = Array.from(fullShadow.querySelectorAll(".tree-folder > summary")).map((s) => s.textContent);
+    expect(folderSummaries).toEqual(["Design", "Atoms", "Primitives"]);
+    const stageLabels = Array.from(fullShadow.querySelectorAll(".tree-stage-btn")).map((b) => b.textContent);
+    expect(stageLabels).toEqual(["Icon", "Grid", "Sash"]);
+    expect(full.doc.querySelectorAll('iframe[data-stage-runner="true"]')).toHaveLength(0);
+    fullApi.dispose();
+
+    // 2. Partial manifest: scenes-only upgrades folder casing when explicit title merges, and skips liveLoadedStages
+    const bg = createShellWindow();
+    const bgApi = (await createStage(
+      {
+        target: bg.target,
+        root: "stages",
+        timeoutMs: 50,
+        stages: {
+          "./stages/button.stage.ts": async () => ({ default: {} }),
+          "./stages/primitives/alpha.stage.ts": async () => ({ default: {} }),
+          "./stages/primitives/sash.stage.ts": async () => ({ default: {} }),
+        },
+        manifest: {
+          button: { title: "Components/Button" },
+          "primitives/alpha": { scenes: ["Overview"] },
+        },
+      },
+      bg.win,
+    )) as Awaited<ReturnType<typeof createStage>> & { dispose(): void };
+
+    const bgShadow = bg.target.shadowRoot;
+    if (!bgShadow) throw new Error("Expected bg shadowRoot");
+    const mainIframe = bgShadow.querySelector("iframe.canvas-frame") as HTMLIFrameElement;
+    const mainFrameId = new URL(mainIframe.getAttribute("src") ?? "").searchParams.get("frame") ?? "";
+    const noopHandle: CanvasHostHandle = {
+      setControls: async () => ({
+        stage: "button",
+        scene: "Live",
+        env: null,
+        viewport: { width: 800, height: 600 },
+        mounted: true,
+        controls: {},
+        errors: [],
+        leakTracking: "active",
+        leakCount: null,
+        leaks: null,
+      }),
+      mount: async () => noopHandle.setControls(null),
+      unmount: async () => noopHandle.setControls(null),
+      status: async () => noopHandle.setControls(null),
+    };
+    await getBridgeMap(bg.win)
+      .get(mainFrameId)
+      ?.onCanvasReady(
+        {
+          title: "Components/LiveButton",
+          layout: "centered",
+          scenes: [{ name: "Live", controls: {} }],
+          activeScene: "Live",
+          controls: {},
+        },
+        noopHandle,
+      );
+
+    // Fulfill all sequential discovery runner iframes
+    for (const [id, title] of [
+      ["button", "Components/StaleButton"],
+      ["primitives/alpha", ""],
+      ["primitives/sash", "Primitives/Sash"],
+    ] as const) {
+      await vi.waitFor(() => {
+        const runners = bg.doc.querySelectorAll('iframe[data-stage-runner="true"]');
+        expect(runners.length).toBe(1);
+      });
+      const runner = bg.doc.querySelector('iframe[data-stage-runner="true"]') as HTMLIFrameElement;
+      const runnerFrameId = new URL(runner.getAttribute("src") ?? "").searchParams.get("frame") ?? "";
+      getBridgeMap(bg.win)
+        .get(runnerFrameId)
+        ?.onDiscoverResult({
+          stages: [
+            {
+              id,
+              file: `./stages/${id}.stage.ts`,
+              title,
+              layout: "centered",
+              scenes: [{ name: "Overview", controls: {} }],
+            },
+          ],
+          fileErrors: [],
+        });
+    }
+
+    await vi.waitFor(() => {
+      const labels = Array.from(bgShadow.querySelectorAll(".tree-stage-btn")).map((b) => b.textContent);
+      expect(labels).toEqual(["LiveButton", "alpha", "Sash"]);
+      expect(Array.from(bgShadow.querySelectorAll(".tree-folder > summary")).map((s) => s.textContent)).toEqual([
+        "Components",
+        "Primitives",
+      ]);
+    });
+    bgApi.dispose();
+
+    // 3. Disposing before background discovery finishes ignores late results
+    const cancelled = createShellWindow();
+    const cancelledApi = (await createStage(
+      {
+        target: cancelled.target,
+        root: "stages",
+        timeoutMs: 20,
+        stages: {
+          "./stages/button.stage.ts": async () => ({ default: {} }),
+        },
+      },
+      cancelled.win,
+    )) as Awaited<ReturnType<typeof createStage>> & { dispose(): void };
+    const cancelledRunner = cancelled.doc.querySelector('iframe[data-stage-runner="true"]') as HTMLIFrameElement;
+    const cancelledFrameId = new URL(cancelledRunner.getAttribute("src") ?? "").searchParams.get("frame") ?? "";
+    cancelledApi.dispose();
+    getBridgeMap(cancelled.win)
+      .get(cancelledFrameId)
+      ?.onDiscoverResult({
+        stages: [
+          {
+            id: "button",
+            file: "./stages/button.stage.ts",
+            title: "Components/Ignored",
+            layout: "centered",
+            scenes: [{ name: "Overview", controls: {} }],
+          },
+        ],
+        fileErrors: [],
+      });
+    await new Promise((r) => setTimeout(r, 30));
   });
 });

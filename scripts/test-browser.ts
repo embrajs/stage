@@ -42,6 +42,13 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     assert.equal(reactReport.passed, 2);
     assert.equal(reactReport.scenes[0].leakTracking, "not-applicable");
 
+    const shellReport = await fetchCheckReport(page, `${baseUrl}?check=1&stage=shell/`);
+    assert.equal(shellReport.ok, true);
+    assert.equal(shellReport.matched, 8);
+    assert.equal(shellReport.passed, 8);
+    assert.equal(shellReport.scenes[0].leakTracking, "active");
+    assert.equal(shellReport.scenes[0].leakCount, 0);
+
     const leaksReport = await fetchCheckReport(page, `${baseUrl}?check=1&stage=diagnostics/leaks`);
     assert.equal(leaksReport.ok, false);
     assert.equal(leaksReport.failed, 2);

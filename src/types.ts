@@ -123,10 +123,16 @@ export interface StageEnv {
 
 export type StageLoader = () => Promise<{ readonly default?: unknown }>;
 
+export interface StageManifestEntry {
+  readonly title?: string;
+  readonly scenes?: readonly string[];
+}
+
 export interface CreateStageOptions {
   readonly target: HTMLElement | null;
   readonly root?: string;
   readonly stages: Readonly<Record<string, StageLoader>>;
+  readonly manifest?: Readonly<Record<string, StageManifestEntry>>;
   readonly envs?: readonly StageEnv[];
   readonly timeoutMs?: number;
 }
