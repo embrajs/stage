@@ -1,5 +1,5 @@
 import { el, mount } from "@embra/dom";
-import { computed, flush, type Readable, writable } from "@embra/reactivity";
+import { derived, flush, type Readable, writable } from "@embra/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineTool } from "../globals";
 import { backgroundTool, dirTool, themeTool, viewportTool } from "../tools/index";
@@ -115,6 +115,8 @@ describe("Toolbar responsive compact & overflow menu integration", () => {
     const ui = createToolUi();
     const globals$ = writable<Record<string, unknown>>({ styles: "styled", theme: "light", dir: "ltr" });
     const viewportWidth$ = writable<number | null>(null);
+    const viewportHeight$ = writable<number | null>(null);
+    const fallbackCompact$ = writable(false);
     const status$ = writable<StageStatus>({
       stage: "demo",
       scene: "Main",
@@ -129,16 +131,16 @@ describe("Toolbar responsive compact & overflow menu integration", () => {
     });
 
     const getToolContext = (tool: StageTool<any>, compact$?: Readable<boolean>): ToolShellContext<any> => ({
-      value$: computed(() => globals$.get()[tool.id]),
+      value$: derived(globals$, (g) => g[tool.id]),
       set: (val) => globals$.set({ ...globals$.get(), [tool.id]: val }),
       reset: () => {},
       getGlobal: (id) => globals$.get()[id],
       setGlobal: (id, val) => globals$.set({ ...globals$.get(), [id]: val }),
       viewportWidth$,
-      viewportHeight$: computed(() => null),
+      viewportHeight$,
       setViewport: (w) => viewportWidth$.set(w),
       status$,
-      compact$: compact$ ?? computed(() => false),
+      compact$: compact$ ?? fallbackCompact$,
       ui,
     });
 
@@ -171,8 +173,8 @@ describe("Toolbar responsive compact & overflow menu integration", () => {
       inspectorOpen$: writable(true),
       copied$: writable(false),
       canvasUrl$: writable("?canvas=1"),
-      onToggleMount: () => {},
       onCopy: () => {},
+      onOpenInspector: () => {},
       onToggleInspector: () => {},
     });
 
@@ -182,8 +184,8 @@ describe("Toolbar responsive compact & overflow menu integration", () => {
 
     const widthForEl = (node: Element): number => {
       if (node.classList.contains("toolbar-core")) {
-        const copySpan = node.querySelector('button[aria-label="Copy for Agent"] span[hidden]');
-        return copySpan ? 200 : 310;
+        const pill = node.querySelector(".status-pill") as HTMLElement | null;
+        return pill && !pill.hidden ? 175 : 105;
       }
       const id = node.getAttribute("data-tool-id");
       if (id === "viewport") {
@@ -228,19 +230,33 @@ describe("Toolbar responsive compact & overflow menu integration", () => {
     expect(overflowBtn.hidden).toBe(true);
     expect(header.querySelector(".segmented")).not.toBeNull();
 
-    // Stage 1: medium -> compact select viewport + icon-only Copy, no overflow
-    triggerWidth(680);
+    // Stage 1: medium -> compact select viewport, no overflow
+    triggerWidth(520);
     expect(overflowBtn.hidden).toBe(true);
     expect(header.querySelector('select[aria-label="Viewport"]')).not.toBeNull();
 
+    // Status badge appearing dynamically triggers recompute at current width
+    status$.set({
+      ...status$.get(),
+      errors: [{ source: "error", message: "boom" }],
+    });
+    flush();
+    expect(overflowBtn.hidden).toBe(false);
+    status$.set({
+      ...status$.get(),
+      errors: [],
+    });
+    flush();
+    expect(overflowBtn.hidden).toBe(true);
+
     // Stage 2: narrow -> end & trailing start items overflow into popover
-    triggerWidth(460);
+    triggerWidth(360);
     expect(overflowBtn.hidden).toBe(false);
     expect(popover.querySelector('[data-tool-id="extra"]')).not.toBeNull();
     expect(popover.querySelector('[data-tool-id="dir"]')).not.toBeNull();
 
     // Re-trigger at same narrow width (exercises already-in-popover & already-measured branches)
-    triggerWidth(450);
+    triggerWidth(350);
     expect(popover.querySelector('[data-tool-id="dir"]')).not.toBeNull();
 
     // Fallback popover toggle (jsdom has no togglePopover/hidePopover)
@@ -273,7 +289,7 @@ describe("Toolbar responsive compact & overflow menu integration", () => {
     Object.defineProperty(popover, "togglePopover", { value: togglePopover, configurable: true });
     Object.defineProperty(popover, "hidePopover", { value: hidePopover, configurable: true });
 
-    triggerWidth(460);
+    triggerWidth(360);
     overflowBtn.click();
     flush();
     expect(togglePopover).toHaveBeenCalledTimes(1);
@@ -313,7 +329,7 @@ describe("Toolbar responsive compact & overflow menu integration", () => {
     // Fallback viewport width when defaultView is null
     const origDefaultView = Object.getOwnPropertyDescriptor(Document.prototype, "defaultView");
     Object.defineProperty(overflowBtn.ownerDocument, "defaultView", { value: null, configurable: true });
-    triggerWidth(460);
+    triggerWidth(360);
     overflowBtn.click();
     if (origDefaultView) {
       Object.defineProperty(overflowBtn.ownerDocument, "defaultView", origDefaultView);

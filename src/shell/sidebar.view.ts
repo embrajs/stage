@@ -1,5 +1,5 @@
 import { bindValue, each, el, type View, type ViewScope, view, when } from "@embra/dom";
-import { computed, type Readable, type Writable, writable } from "@embra/reactivity";
+import { computed, derived, type Readable, type Writable, writable } from "@embra/reactivity";
 import logoSvg from "../../assets/logo.svg?raw";
 import type { StageBrandConfig } from "../types";
 import type { NormalizedStageEntry } from "../url";
@@ -160,18 +160,18 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
       });
     });
 
-    const tree$ = computed(() => buildFolderTree(filteredEntries$.get(), props.metaMap$.get()));
-    const rootStages$ = computed(() => tree$.get().rootStages);
-    const folders$ = computed(() => tree$.get().folders);
-    const hasMatches$ = computed(() => filteredEntries$.get().length > 0);
+    const tree$ = derived([filteredEntries$, props.metaMap$], buildFolderTree);
+    const rootStages$ = derived(tree$, (t) => t.rootStages);
+    const folders$ = derived(tree$, (t) => t.folders);
+    const hasMatches$ = derived(filteredEntries$, (entries) => entries.length > 0);
 
     const renderStageNode = (item$: Readable<TreeStageItem>) =>
       view((ns) => {
         const entry = item$.peek().entry;
-        const isActive$ = computed(() => props.activeStageId$.get() === entry.id);
-        const labelText$ = computed(() => item$.get().label);
-        const scenesList$ = computed(() => props.metaMap$.get().get(entry.id)?.scenes ?? []);
-        const hasScenes$ = computed(() => scenesList$.get().length > 0);
+        const isActive$ = derived(props.activeStageId$, (id) => id === entry.id);
+        const labelText$ = derived(item$, (item) => item.label);
+        const scenesList$ = derived(props.metaMap$, (map) => map.get(entry.id)?.scenes ?? []);
+        const hasScenes$ = derived(scenesList$, (scenes) => scenes.length > 0);
         const isOpen$ = computed(() => hasScenes$.get() && expandedStages$.get().has(entry.id));
 
         return ns.h(
@@ -183,9 +183,9 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
               type: "button",
               className: "tree-stage-btn",
               attrs: {
-                "data-active": computed(() => (isActive$.get() ? "true" : "false")),
-                "data-has-scenes": computed(() => (hasScenes$.get() ? "true" : "false")),
-                "data-open": computed(() => (isOpen$.get() ? "true" : "false")),
+                "data-active": derived(isActive$, (v) => (v ? "true" : "false")),
+                "data-has-scenes": derived(hasScenes$, (v) => (v ? "true" : "false")),
+                "data-open": derived(isOpen$, (v) => (v ? "true" : "false")),
               },
               on: {
                 click: () => {
@@ -241,14 +241,14 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
       });
 
     const renderFolder = (fs: ViewScope, folder$: Readable<TreeFolder>) => {
-      const folderStages$ = computed(() => folder$.get().stages);
-      const subFolders$ = computed(() => folder$.get().folders);
+      const folderStages$ = derived(folder$, (f) => f.stages);
+      const subFolders$ = derived(folder$, (f) => f.folders);
       return fs.h(
         "details",
         { className: "tree-folder", open: true },
         fs.h(
           "summary",
-          computed(() => folder$.get().name),
+          derived(folder$, (f) => f.name),
         ),
         fs.h(
           "div",
@@ -292,7 +292,7 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
                 attrs: {
                   title: item.label,
                   "aria-label": item.label,
-                  "data-active": computed(() => (props.shellThemeMode$.get() === item.mode ? "true" : "false")),
+                  "data-active": derived(props.shellThemeMode$, (mode) => (mode === item.mode ? "true" : "false")),
                 },
                 on: { click: () => props.onSelectShellThemeMode(item.mode) },
               },
@@ -304,6 +304,7 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
     );
 
     const footerEl = s.h("footer", { className: "sidebar-footer" });
+    const settingsOpenStr$ = derived(settingsOpen$, (open) => (open ? "true" : "false"));
     const settingsBtn = s.h(
       "button",
       {
@@ -313,8 +314,8 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
           title: "Settings",
           "aria-label": "Settings",
           "aria-haspopup": "true",
-          "aria-expanded": computed(() => (settingsOpen$.get() ? "true" : "false")),
-          "data-active": computed(() => (settingsOpen$.get() ? "true" : "false")),
+          "aria-expanded": settingsOpenStr$,
+          "data-active": settingsOpenStr$,
         },
         on: {
           click: () => {

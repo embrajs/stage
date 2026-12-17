@@ -60,6 +60,7 @@ describe("reactRenderer", () => {
     const session = reactRenderer.mount(container, stage.scenes.Playground.render as () => ReactNode, {
       controls: bag.controls,
       globals$: writable<StageGlobals>({}),
+      colorScheme$: writable<"light" | "dark">("light"),
     });
 
     expect(reactRenderer.mode).toBe("args");
@@ -121,9 +122,11 @@ describe("reactRenderer", () => {
     };
 
     const globals$ = writable<StageGlobals>({ theme: "light" });
+    const colorScheme$ = writable<"light" | "dark">("light");
     const session = strictRenderer.mount(container, () => createElement(Broken), {
       controls: bag.controls,
       globals$,
+      colorScheme$,
     });
 
     await session.flush?.();
@@ -146,7 +149,7 @@ describe("reactRenderer", () => {
     const strictSession = strictRenderer.mount(
       strictContainer,
       (args) => createElement(StrictComp, args as { label: string }),
-      { controls: strictBag.controls, globals$ },
+      { controls: strictBag.controls, globals$, colorScheme$ },
     );
     await strictSession.flush?.();
     expect(strictContainer.textContent).toBe("Next");
@@ -161,6 +164,7 @@ describe("reactRenderer", () => {
     const wrapSession = wrappedRenderer.mount(wrapContainer, () => createElement("span", null, "inside"), {
       controls: bag.controls,
       globals$,
+      colorScheme$,
     });
     await wrapSession.flush?.();
     expect(wrapContainer.querySelector('section[data-wrapper="true"]')?.getAttribute("data-theme")).toBe("light");
@@ -174,6 +178,7 @@ describe("reactRenderer", () => {
     const session2 = reactRenderer.mount(container2, () => createElement("div", null, "ok"), {
       controls: bag.controls,
       globals$,
+      colorScheme$,
     });
     const pendingFlush = session2.flush?.();
     session2.dispose();

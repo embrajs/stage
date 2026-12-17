@@ -1,5 +1,6 @@
 import type { Disposer } from "@embra/disposable";
 import { createLeakTracker, type LeakTracker, type ScopeSnapshot } from "@embra/disposable/debug";
+import { listen } from "@embra/dom";
 import { writable } from "@embra/reactivity";
 import {
   type CanvasHostHandle,
@@ -27,6 +28,7 @@ import type {
   NormalizedScene,
   RendererSession,
   StageCanvasContext,
+  StageColorScheme,
   StageDefinition,
   StageError,
   StageGlobalApi,
@@ -271,11 +273,19 @@ export async function runCanvasMode(
   const baselineGlobals = getBaselineGlobals(statefulTools, stageDef?.globals, activeScene?.globals);
   let globalValues: Record<string, unknown> = { ...baselineGlobals };
   const globals$ = writable<StageGlobals>({ ...baselineGlobals });
+  const mql = currentWindow.matchMedia?.("(prefers-color-scheme: dark)");
+  const colorScheme$ = writable<StageColorScheme>(mql?.matches ? "dark" : "light");
+  if (!bridgeChannel && mql) {
+    listen(mql, "change", (e) => {
+      colorScheme$.set(e.matches ? "dark" : "light");
+    });
+  }
   const canvasCtx: StageCanvasContext = {
     window: currentWindow,
     document: doc,
     stage: stageEntry?.id ?? parsed.stage,
     scene: activeScene?.name ?? parsed.scene,
+    colorScheme$,
   };
   const toolDisposers = new Map<string, Disposer>();
   const appliedValues = new Map<string, unknown>();
@@ -401,6 +411,7 @@ export async function runCanvasMode(
       session = stageDef.renderer.mount(container, activeScene.render, {
         controls: controlBag.controls,
         globals$,
+        colorScheme$,
       });
       mounted = true;
       notifyStatus?.();
@@ -457,6 +468,9 @@ export async function runCanvasMode(
   const hostHandle: CanvasHostHandle = {
     setControls: set,
     setGlobals,
+    setColorScheme: (scheme) => {
+      colorScheme$.set(scheme);
+    },
     mount,
     unmount,
     status: async () => getStatus(),
@@ -505,6 +519,9 @@ export async function runCanvasMode(
       }
       if (resolved?.globals) {
         incomingGlobals = resolved.globals;
+      }
+      if (resolved?.colorScheme) {
+        colorScheme$.set(resolved.colorScheme);
       }
     } catch (error) {
       preMountErrors.push(toStageError("bridge", error));

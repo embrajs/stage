@@ -1,6 +1,6 @@
 import { type Disposer, type OwnedScope, scope } from "@embra/disposable";
 import { listen } from "@embra/dom";
-import { computed, type Readable, writable } from "@embra/reactivity";
+import { computed, derived, type Readable, writable } from "@embra/reactivity";
 import { type CanvasHostHandle, registerHostBridgeChannel } from "../bridge";
 import { discoverStages, runCheck } from "../check";
 import { diffNonDefaultControls, resolveControlValues } from "../controls";
@@ -128,6 +128,7 @@ export interface ShellStore {
   getToolContext<T>(tool: StageTool<T>, compact$?: Readable<boolean>): ToolShellContext<T>;
   toggleMount(): void;
   setShellThemeMode(mode: ShellThemeMode): void;
+  openInspector(): void;
   toggleInspector(): void;
   copyForAgent(): void;
   startBackgroundDiscovery(): void;
@@ -189,11 +190,15 @@ export function createShellStore(
   const activeStageGlobals$ = shellScope.use(writable<Readonly<Record<string, unknown>> | undefined>(undefined));
   const activeSceneGlobals$ = shellScope.use(writable<Readonly<Record<string, unknown>> | undefined>(undefined));
   const baselineGlobals$ = shellScope.use(
-    computed(() => getBaselineGlobals(statefulTools, activeStageGlobals$.get(), activeSceneGlobals$.get())),
+    derived([activeStageGlobals$, activeSceneGlobals$], (stageGlobals, sceneGlobals) =>
+      getBaselineGlobals(statefulTools, stageGlobals, sceneGlobals),
+    ),
   );
   const userGlobalOverrides$ = shellScope.use(writable<Record<string, unknown>>(initialGlobalOverrides));
   const globals$ = shellScope.use(
-    computed(() => resolveGlobals(statefulTools, baselineGlobals$.get(), userGlobalOverrides$.get())),
+    derived([baselineGlobals$, userGlobalOverrides$], (baseline, overrides) =>
+      resolveGlobals(statefulTools, baseline, overrides),
+    ),
   );
 
   const inspectorOpen$ = shellScope.use(writable<boolean>(true));
@@ -215,6 +220,14 @@ export function createShellStore(
       return mode;
     }),
   );
+  shellScope.use(
+    shellTheme$.subscribe(
+      (scheme) => {
+        activeHandle?.setColorScheme?.(scheme);
+      },
+      { sync: true, immediate: false },
+    ),
+  );
 
   const stageMetaMap$ = shellScope.use(writable<ReadonlyMap<string, StageMetaState>>(initialMeta));
   const activeSchema$ = shellScope.use(writable<ControlSchema>({}));
@@ -224,20 +237,22 @@ export function createShellStore(
   );
   const iframeSrc$ = shellScope.use(writable<string>(""));
 
+  const controlValues$ = shellScope.use(derived(canvasStatus$, (st) => st.controls));
   const canvasUrl$ = shellScope.use(
-    computed(() =>
-      buildCanvasUrl(currentWindow.location.href, {
-        stage: activeStageId$.get(),
-        scene: activeSceneName$.get(),
-        tools: statefulTools,
-        baselineGlobals: baselineGlobals$.get(),
-        globals: globals$.get(),
-        schema: activeSchema$.get(),
-        controls: canvasStatus$.get().controls,
-      }),
+    derived(
+      [activeStageId$, activeSceneName$, baselineGlobals$, globals$, activeSchema$, controlValues$],
+      (stage, scene, baselineGlobals, globals, schema, controls) =>
+        buildCanvasUrl(currentWindow.location.href, {
+          stage,
+          scene,
+          tools: statefulTools,
+          baselineGlobals,
+          globals,
+          schema,
+          controls,
+        }),
     ),
   );
-  const controlValues$ = shellScope.use(computed(() => canvasStatus$.get().controls));
 
   const toolUi = createToolUi();
   const liveLoadedStages = new Set<string>();
@@ -331,7 +346,7 @@ export function createShellStore(
             controls: fullValues,
           });
           syncUrl();
-          return { controls: fullValues, globals: resolvedGlobals };
+          return { controls: fullValues, globals: resolvedGlobals, colorScheme: shellTheme$.get() };
         },
         onControlsFromComponent(patch) {
           if (frameId !== activeFrameId) return;
@@ -384,7 +399,10 @@ export function createShellStore(
     const nextGlobals = globals$.get();
     canvasStatus$.set({ ...canvasStatus$.get(), globals: nextGlobals });
     syncUrl();
-    const shouldReload = typeof tool.reload === "function" ? tool.reload(prevValue, nextValue) : Boolean(tool.reload);
+    const shouldReload =
+      typeof tool.reload === "function"
+        ? tool.reload(prevValue, nextValue, { colorScheme: shellTheme$.get() })
+        : Boolean(tool.reload);
     if (shouldReload) {
       connectIframe();
       return;
@@ -462,7 +480,7 @@ export function createShellStore(
     tool: StageTool<T>,
     compact$: Readable<boolean> = defaultCompact$,
   ): ToolShellContext<T> => ({
-    value$: computed(() => globals$.get()[tool.id] as T),
+    value$: derived(globals$, (g) => g[tool.id] as T),
     set: (val: T) => setGlobal(tool.id, val),
     reset: () => resetGlobal(tool.id),
     getGlobal: (id: string) => globals$.get()[id],
@@ -549,6 +567,7 @@ export function createShellStore(
       shellThemeMode$.set(mode);
       persistPrefs();
     },
+    openInspector: () => inspectorOpen$.set(true),
     toggleInspector: () => inspectorOpen$.set(!inspectorOpen$.get()),
     copyForAgent: () => {
       const stageId = activeStageId$.get();

@@ -1,6 +1,6 @@
 import type { MountTarget } from "@embra/dom";
 import { view } from "@embra/dom";
-import { computed, flush, writable } from "@embra/reactivity";
+import { derived, flush, writable } from "@embra/reactivity";
 import { describe, expect, it } from "vitest";
 import { createControlSignals, ctrl } from "./controls";
 import { defineStage, domRenderer } from "./dom-renderer";
@@ -29,7 +29,7 @@ describe("domRenderer", () => {
                 "button",
                 label,
                 ":",
-                computed(() => String(g$.get().theme)),
+                derived(g$, (g) => String(g.theme)),
               );
             }),
         },
@@ -39,6 +39,7 @@ describe("domRenderer", () => {
     const session = domRenderer.mount(container, stage.scenes.Demo.render as () => MountTarget, {
       controls: bag.controls,
       globals$,
+      colorScheme$: writable<"light" | "dark">("light"),
     });
 
     expect(domRenderer.mode).toBe("controls");

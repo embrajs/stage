@@ -1,5 +1,5 @@
 import { trackPointerDrag, type View, view } from "@embra/dom";
-import { computed, writable } from "@embra/reactivity";
+import { derived, writable } from "@embra/reactivity";
 import type { NormalizedStageEntry } from "../url";
 import { ControlsPanel } from "./controls-panel.view";
 import { DiagnosticsPanel } from "./diagnostics-panel.view";
@@ -23,11 +23,11 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
       title: "Stage Canvas",
       attrs: {
         src: store.iframeSrc$,
-        "data-dragging": computed(() => (dragging$.get() ? "true" : "false")),
+        "data-dragging": derived(dragging$, (d) => (d ? "true" : "false")),
       },
       style: {
-        width: computed(() => (store.viewportWidth$.get() !== null ? `${store.viewportWidth$.get()}px` : "100%")),
-        height: computed(() => (store.viewportHeight$.get() !== null ? `${store.viewportHeight$.get()}px` : "100%")),
+        width: derived(store.viewportWidth$, (w) => (w !== null ? `${w}px` : "100%")),
+        height: derived(store.viewportHeight$, (h) => (h !== null ? `${h}px` : "100%")),
       },
     });
 
@@ -64,7 +64,7 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
         className: "shell",
         attrs: {
           "data-shell-theme": store.shellTheme$,
-          "data-inspector": computed(() => (store.inspectorOpen$.get() ? "open" : "closed")),
+          "data-inspector": derived(store.inspectorOpen$, (open) => (open ? "open" : "closed")),
         },
       },
       s.h(
@@ -88,12 +88,12 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
           inspectorOpen$: store.inspectorOpen$,
           copied$,
           canvasUrl$: store.canvasUrl$,
-          onToggleMount: store.toggleMount,
           onCopy: () => {
             store.copyForAgent();
             copied$.set(true);
             setTimeout(() => copied$.set(false), 1200);
           },
+          onOpenInspector: store.openInspector,
           onToggleInspector: store.toggleInspector,
         }),
       ),
@@ -101,7 +101,7 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
         "main",
         {
           className: "canvas-area",
-          attrs: { "data-full": computed(() => (store.viewportWidth$.get() === null ? "true" : "false")) },
+          attrs: { "data-full": derived(store.viewportWidth$, (w) => (w === null ? "true" : "false")) },
         },
         s.h("div", { className: "frame-shell" }, iframe, resizeHandle),
       ),
@@ -117,7 +117,7 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
             },
           }),
         ),
-        s.h(DiagnosticsPanel({ status$: store.canvasStatus$ })),
+        s.h(DiagnosticsPanel({ status$: store.canvasStatus$, onToggleMount: store.toggleMount })),
       ),
     );
   });

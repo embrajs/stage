@@ -1,5 +1,5 @@
 import { cls, el, isView, match, type View, type ViewScope, view } from "@embra/dom";
-import { computed, type Readable } from "@embra/reactivity";
+import { derived, type Readable } from "@embra/reactivity";
 import type {
   BuiltinStageIcon,
   StageIcon,
@@ -21,6 +21,7 @@ const BUILTIN_ICON_CLASS: Readonly<Record<BuiltinStageIcon, string>> = {
   swatch: "i-lucide-swatch-book",
   globe: "i-lucide-globe",
   monitor: "i-lucide-monitor",
+  "arrow-left-right": "i-lucide-arrow-left-right",
 };
 
 export function renderStageIcon(icon: StageIcon): Node {
@@ -74,7 +75,7 @@ function isReadableValue<T>(value: T | Readable<T>): value is Readable<T> {
 
 function toActiveAttr(active: boolean | Readable<boolean>): string | Readable<string> {
   if (isReadableValue(active)) {
-    return computed(() => (active.get() ? "true" : "false"));
+    return derived(active, (a) => (a ? "true" : "false"));
   }
   return active ? "true" : "false";
 }
@@ -150,7 +151,7 @@ function renderSegmentedPills<T>(s: ViewScope, props: ToolSegmentedProps<T>): HT
           className: "btn",
           attrs: {
             ...(opt.title !== undefined ? { title: opt.title } : {}),
-            "data-active": computed(() => (Object.is(props.value$.get(), opt.value) ? "true" : "false")),
+            "data-active": derived(props.value$, (v) => (Object.is(v, opt.value) ? "true" : "false")),
           },
           on: { click: () => props.onChange(opt.value) },
         },
@@ -161,15 +162,9 @@ function renderSegmentedPills<T>(s: ViewScope, props: ToolSegmentedProps<T>): HT
 }
 
 function renderSegmentedSelect<T>(s: ViewScope, props: ToolSegmentedProps<T>): HTMLDivElement {
-  const index$ = computed(() => props.options.findIndex((opt) => Object.is(opt.value, props.value$.get())));
-  const selectVal$ = computed(() => {
-    const idx = index$.get();
-    return idx >= 0 ? String(idx) : "__custom__";
-  });
-  const customText$ = computed(() => {
-    const val = props.value$.get();
-    return props.customLabel ? props.customLabel(val) : String(val);
-  });
+  const index$ = derived(props.value$, (v) => props.options.findIndex((opt) => Object.is(opt.value, v)));
+  const selectVal$ = derived(index$, (idx) => (idx >= 0 ? String(idx) : "__custom__"));
+  const customText$ = derived(props.value$, (val) => (props.customLabel ? props.customLabel(val) : String(val)));
 
   const hasIcon = props.icon !== undefined && props.icon !== null;
   const optionEls = props.options.map((opt, idx) => el("option", { value: String(idx) }, opt.label));
@@ -202,11 +197,6 @@ function renderSegmentedSelect<T>(s: ViewScope, props: ToolSegmentedProps<T>): H
       },
       ...selectChildren,
     ),
-    el(
-      "span",
-      { className: "select-chevron" },
-      el("span", { className: "st-icon i-lucide-chevron-down", attrs: { "aria-hidden": "true" } }),
-    ),
   );
 }
 
@@ -230,7 +220,7 @@ export function createToolUi(): ToolUi {
 
     toggle(props: ToolToggleProps): View<HTMLButtonElement> {
       return view((s) => {
-        const pressedStr$ = computed(() => (props.pressed$.get() ? "true" : "false"));
+        const pressedStr$ = derived(props.pressed$, (p) => (p ? "true" : "false"));
         return renderButtonBase(s, {
           icon: props.icon,
           label: props.label,
@@ -257,9 +247,7 @@ export function createToolUi(): ToolUi {
         const fallbackIcon = props.icon;
         const hasFallbackIcon = fallbackIcon !== undefined && fallbackIcon !== null;
         const hasLeadingIcon$ =
-          iconByValue.size > 0
-            ? computed(() => iconByValue.has(props.value$.get()) || hasFallbackIcon)
-            : hasFallbackIcon;
+          iconByValue.size > 0 ? derived(props.value$, (v) => iconByValue.has(v) || hasFallbackIcon) : hasFallbackIcon;
 
         const triggerIconNode =
           iconByValue.size > 0
@@ -282,7 +270,7 @@ export function createToolUi(): ToolUi {
           {
             className: "select-wrap",
             attrs: isReadableValue(hasLeadingIcon$)
-              ? { "data-has-icon": computed(() => (hasLeadingIcon$.get() ? "true" : "false")) }
+              ? { "data-has-icon": derived(hasLeadingIcon$, (has) => (has ? "true" : "false")) }
               : hasLeadingIcon$
                 ? { "data-has-icon": "true" }
                 : undefined,
@@ -302,11 +290,6 @@ export function createToolUi(): ToolUi {
               on: { change: (e) => props.onChange((e.currentTarget as HTMLSelectElement).value as T) },
             },
             ...selectChildren,
-          ),
-          el(
-            "span",
-            { className: "select-chevron" },
-            el("span", { className: "st-icon i-lucide-chevron-down", attrs: { "aria-hidden": "true" } }),
           ),
         );
       });

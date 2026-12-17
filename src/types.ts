@@ -64,8 +64,11 @@ export type Controls<V extends ControlValues> = {
 
 export type StageGlobals = Readonly<Record<string, unknown>>;
 
+export type StageColorScheme = "light" | "dark";
+
 export interface SceneRenderContext {
   readonly globals$: Readable<StageGlobals>;
+  readonly colorScheme$: Readable<StageColorScheme>;
 }
 
 export type RendererMode = "controls" | "args";
@@ -77,6 +80,7 @@ export type RenderParams<TMode extends RendererMode, V extends ControlValues> = 
 export interface RendererContext<V extends ControlValues> {
   readonly controls: Controls<V>;
   readonly globals$: Readable<StageGlobals>;
+  readonly colorScheme$: Readable<StageColorScheme>;
 }
 
 export interface RendererSession {
@@ -141,13 +145,24 @@ export interface StageCanvasContext {
   readonly document: Document;
   readonly stage: string | null;
   readonly scene: string | null;
+  readonly colorScheme$: Readable<StageColorScheme>;
 }
 
 export type SetupResult = void | Disposer | Promise<void> | Promise<Disposer | undefined>;
 
 export type StageSetup = (ctx: StageCanvasContext) => SetupResult;
 
-export type BuiltinStageIcon = "eclipse" | "sun" | "moon" | "ban" | "palette" | "grid" | "swatch" | "globe" | "monitor";
+export type BuiltinStageIcon =
+  | "eclipse"
+  | "sun"
+  | "moon"
+  | "ban"
+  | "palette"
+  | "grid"
+  | "swatch"
+  | "globe"
+  | "monitor"
+  | "arrow-left-right";
 
 export type StageIcon = BuiltinStageIcon | (string & {}) | Node | (() => Node);
 
@@ -237,7 +252,7 @@ export interface StageTool<T = any> {
   readonly initial?: T;
   readonly parse?: (raw: unknown) => { readonly ok: true; readonly value: T } | { readonly ok: false };
   readonly serialize?: (value: T) => string;
-  readonly reload?: boolean | ((from: T, to: T) => boolean);
+  readonly reload?: boolean | ((from: T, to: T, ctx: { readonly colorScheme: StageColorScheme }) => boolean);
   readonly apply?: (value: T, ctx: ToolCanvasContext) => SetupResult;
   readonly render: (ctx: ToolShellContext<T>) => ToolRenderResult;
 }

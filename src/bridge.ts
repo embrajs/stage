@@ -1,4 +1,4 @@
-import type { ControlSchema, StageLayout, StageStatus, ViewportConfig } from "./types";
+import type { ControlSchema, StageColorScheme, StageLayout, StageStatus, ViewportConfig } from "./types";
 
 const BRIDGE_SYMBOL = Symbol.for("@embra/stage/bridge");
 
@@ -43,12 +43,14 @@ export interface CanvasSceneSchemaPayload {
 export interface CanvasReadyResult {
   readonly controls?: Readonly<Record<string, unknown>>;
   readonly globals?: Readonly<Record<string, unknown>>;
+  readonly colorScheme?: StageColorScheme;
   readonly deferMount?: boolean;
 }
 
 export interface CanvasHostHandle {
   setControls(patch: Record<string, unknown> | null): Promise<StageStatus>;
   setGlobals(values: Readonly<Record<string, unknown>>): Promise<StageStatus>;
+  setColorScheme?(scheme: StageColorScheme): void;
   mount(): Promise<StageStatus>;
   unmount(): Promise<StageStatus>;
   status(): Promise<StageStatus>;

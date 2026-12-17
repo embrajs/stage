@@ -138,7 +138,7 @@ export function createReactRenderer(options?: ReactRendererOptions): Renderer<Re
           notifyWaiters();
         });
 
-        const content = render(args, ctx.controls, { globals$: ctx.globals$ });
+        const content = render(args, ctx.controls, { globals$: ctx.globals$, colorScheme$: ctx.colorScheme$ });
         return Wrapper ? createElement(Wrapper, { globals, children: content }) : content;
       };
 

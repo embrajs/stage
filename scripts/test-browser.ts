@@ -131,24 +131,24 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
       `Unexpected horizontal overflow at 1280px: ${JSON.stringify(wide)}`,
     );
 
-    // Stage 1 at 900px: compact select viewport, zero overlap, no horizontal scroll
-    await page.setViewportSize({ width: 900, height: 800 });
+    // Stage 1 at 780px: compact select viewport, zero overlap, no horizontal scroll
+    await page.setViewportSize({ width: 780, height: 800 });
     await page.waitForFunction(() =>
       Boolean(document.getElementById("app")?.shadowRoot?.querySelector('select[aria-label="Viewport"]')),
     );
     const compact = await measureToolbar();
-    assert(compact.compactViewport, `Expected compact select viewport at 900px: ${JSON.stringify(compact)}`);
+    assert(compact.compactViewport, `Expected compact select viewport at 780px: ${JSON.stringify(compact)}`);
     assert(
       compact.startRight <= compact.centerLeft + 1 && compact.centerRight <= compact.endLeft + 1,
-      `Toolbar slots overlapped at 900px: ${JSON.stringify(compact)}`,
+      `Toolbar slots overlapped at 780px: ${JSON.stringify(compact)}`,
     );
     assert(
       compact.scrollWidth <= compact.clientWidth + 1,
-      `Unexpected horizontal overflow at 900px: ${JSON.stringify(compact)}`,
+      `Unexpected horizontal overflow at 780px: ${JSON.stringify(compact)}`,
     );
 
-    // Stage 2 at 680px: user tools overflow into native popover="auto" menu, live controls keep working inside popover
-    await page.setViewportSize({ width: 680, height: 800 });
+    // Stage 2 at 600px: user tools overflow into native popover="auto" menu, live controls keep working inside popover
+    await page.setViewportSize({ width: 600, height: 800 });
     await page.waitForFunction(() => {
       const btn = document
         .getElementById("app")
@@ -156,10 +156,10 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
       return Boolean(btn && !btn.hidden);
     });
     const narrow = await measureToolbar();
-    assert(narrow.overflowVisible, `Expected overflow button at 680px: ${JSON.stringify(narrow)}`);
+    assert(narrow.overflowVisible, `Expected overflow button at 600px: ${JSON.stringify(narrow)}`);
     assert(
       narrow.scrollWidth <= narrow.clientWidth + 1,
-      `Unexpected horizontal overflow at 680px: ${JSON.stringify(narrow)}`,
+      `Unexpected horizontal overflow at 600px: ${JSON.stringify(narrow)}`,
     );
 
     await page.getByRole("button", { name: "More tools" }).click();
@@ -168,12 +168,12 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     );
     assert.equal(popoverOpen, true);
 
-    // Clicking overflowed dirTool inside popover live-updates iframe dir
-    await page.getByRole("button", { name: "Text direction" }).click();
+    // Switching overflowed dirTool inside popover live-updates iframe dir
+    await page.locator('select[aria-label="Direction"]').selectOption("rtl");
     await page.waitForFunction(() => new URL(window.location.href).searchParams.get("g.dir") === "rtl");
     assert.equal(await frame.locator("html").evaluate((el) => el.getAttribute("dir")), "rtl");
     // Reset dir back to ltr before remaining checks
-    await page.getByRole("button", { name: "Text direction" }).click();
+    await page.locator('select[aria-label="Direction"]').selectOption("ltr");
     await page.waitForFunction(() => !new URL(window.location.href).searchParams.has("g.dir"));
 
     // Restore to 1280px -> all tools return inline, popover closes, segmented viewport restored
@@ -207,12 +207,27 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
       return iframe?.contentDocument?.documentElement.getAttribute("data-theme") === "light";
     });
 
-    // Open Settings popover in sidebar footer, switch Shell theme without affecting Canvas, and restore
+    // Opening a toolbar select or popover can be light-dismissed by clicking the canvas iframe area
+    const themeSel = page.locator('select[aria-label="Theme"]');
+    await themeSel.click();
+    assert.equal(await themeSel.evaluate((el) => el.matches(":open")), true);
+    await page.mouse.click(600, 300);
+    assert.equal(await themeSel.evaluate((el) => el.matches(":open")), false);
+
+    // Open Settings popover in sidebar footer, verify canvas click light-dismisses it, then switch Shell theme
     await page.getByRole("button", { name: "Settings" }).click();
     const settingsOpen = await page.evaluate(() =>
       Boolean(document.getElementById("app")?.shadowRoot?.querySelector(".sidebar-settings-menu:popover-open")),
     );
     assert.equal(settingsOpen, true);
+    await page.mouse.click(600, 300);
+    assert.equal(
+      await page.evaluate(() =>
+        Boolean(document.getElementById("app")?.shadowRoot?.querySelector(".sidebar-settings-menu:popover-open")),
+      ),
+      false,
+    );
+    await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Dark theme" }).click();
     assert.equal(
       await page.evaluate(() =>
@@ -220,7 +235,11 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
       ),
       "dark",
     );
+    // Canvas in Auto theme follows Shell theme live!
+    assert.equal(await frame.locator("html").evaluate((el) => el.getAttribute("data-theme")), "dark");
     await page.getByRole("button", { name: "Light theme" }).click();
+    assert.equal(await frame.locator("html").evaluate((el) => el.getAttribute("data-theme")), "light");
+    await page.getByRole("button", { name: "System theme" }).click();
     await page.keyboard.press("Escape");
 
     // Toggle Background checkerboard live via backgroundTool
@@ -231,10 +250,43 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     await page.getByRole("button", { name: "Background" }).click();
     await page.waitForFunction(() => !new URL(window.location.href).searchParams.has("g.bg"));
 
-    // Toggle RTL live via dirTool
-    await page.getByRole("button", { name: "Text direction" }).click();
+    // Switch RTL live via dirTool select
+    await page.locator('select[aria-label="Direction"]').selectOption("rtl");
     await page.waitForFunction(() => new URL(window.location.href).searchParams.get("g.dir") === "rtl");
     assert.equal(await frame.locator("html").evaluate((el) => el.getAttribute("dir")), "rtl");
+
+    // Status badge stays hidden when healthy mounted; Diagnostics Unmount reveals "0 leaks" badge, clicking badge re-opens Inspector
+    assert.equal(
+      await page.evaluate(() => {
+        const pill = document.getElementById("app")?.shadowRoot?.querySelector(".status-pill") as HTMLElement | null;
+        return Boolean(pill?.hidden);
+      }),
+      true,
+    );
+    await page.getByRole("button", { name: "Unmount" }).click();
+    await page.waitForFunction(() => {
+      const pill = document.getElementById("app")?.shadowRoot?.querySelector(".status-pill") as HTMLElement | null;
+      return Boolean(pill && !pill.hidden && pill.textContent?.includes("0 leaks"));
+    });
+    await page.getByRole("button", { name: "Toggle inspector" }).click();
+    assert.equal(
+      await page.evaluate(() =>
+        document.getElementById("app")?.shadowRoot?.querySelector(".shell")?.getAttribute("data-inspector"),
+      ),
+      "closed",
+    );
+    await page.getByRole("button", { name: "Diagnostics: 0 leaks" }).click();
+    assert.equal(
+      await page.evaluate(() =>
+        document.getElementById("app")?.shadowRoot?.querySelector(".shell")?.getAttribute("data-inspector"),
+      ),
+      "open",
+    );
+    await page.getByRole("button", { name: "Mount" }).click();
+    await page.waitForFunction(() => {
+      const pill = document.getElementById("app")?.shadowRoot?.querySelector(".status-pill") as HTMLElement | null;
+      return Boolean(pill?.hidden);
+    });
 
     // Reset controls & reload restores default on first render
     await page.getByRole("button", { name: "Reset" }).click();
@@ -262,7 +314,7 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     await page.goto(`${baseUrl}?stage=dom-demo&scene=Playground`, { waitUntil: "domcontentloaded" });
     await frame.locator("[data-responsive-box]").waitFor({ state: "visible" });
     const fullColor = await frame.locator("[data-responsive-box]").evaluate((el) => getComputedStyle(el).color);
-    assert.equal(fullColor, "rgb(21, 19, 18)");
+    assert.equal(fullColor, "rgb(32, 32, 32)");
 
     await page.getByRole("button", { name: "375" }).click();
     await page.waitForFunction(() => new URL(window.location.href).searchParams.get("w") === "375");
@@ -290,8 +342,8 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
       bg: getComputedStyle(document.body).backgroundColor,
     }));
     assert.equal(unstyledDev.theme, "unstyled");
-    assert.notEqual(unstyledDev.bg, "rgb(21, 19, 18)");
-    assert.notEqual(unstyledDev.bg, "rgb(253, 249, 245)");
+    assert.notEqual(unstyledDev.bg, "rgb(17, 17, 17)");
+    assert.notEqual(unstyledDev.bg, "rgb(255, 255, 255)");
 
     await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.theme=dark`, {
       waitUntil: "domcontentloaded",
@@ -302,7 +354,7 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
       bg: getComputedStyle(document.body).backgroundColor,
     }));
     assert.equal(darkDev.theme, "dark");
-    assert.equal(darkDev.bg, "rgb(21, 19, 18)");
+    assert.equal(darkDev.bg, "rgb(17, 17, 17)");
   } finally {
     await context.close();
   }
@@ -338,7 +390,7 @@ async function runProdSuite(browser: Browser, baseUrl: string): Promise<void> {
     }));
     assert.equal(darkProd.theme, "dark");
     assert.equal(darkProd.links, 1);
-    assert.equal(darkProd.bg, "rgb(21, 19, 18)");
+    assert.equal(darkProd.bg, "rgb(17, 17, 17)");
 
     // 2. Prod build honestly reports leakTracking: "inactive" for DOM and "not-applicable" for React
     const prodDom = await fetchCheckReport(page, `${baseUrl}?check=1&stage=dom-demo`);

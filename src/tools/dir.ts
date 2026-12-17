@@ -1,5 +1,4 @@
-import { computed } from "@embra/reactivity";
-import { defineTool, type StageTool } from "@embra/stage";
+import { defineTool, type StageIcon, type StageTool } from "@embra/stage";
 
 export type DirValue = "ltr" | "rtl";
 
@@ -7,13 +6,19 @@ export interface DirToolOptions {
   readonly id?: string;
   readonly initial?: DirValue;
   readonly label?: string;
+  readonly icon?: StageIcon | null;
   readonly priority?: number;
 }
+
+const DIR_OPTIONS: readonly { readonly value: DirValue; readonly label: string }[] = [
+  { value: "ltr", label: "LTR" },
+  { value: "rtl", label: "RTL" },
+];
 
 export function dirTool(options?: DirToolOptions): StageTool<DirValue> {
   const id = options?.id ?? "dir";
   const initial: DirValue = options?.initial ?? "ltr";
-  const ariaLabel = options?.label ?? "Text direction";
+  const ariaLabel = options?.label ?? "Direction";
 
   return defineTool<DirValue>({
     id,
@@ -36,12 +41,14 @@ export function dirTool(options?: DirToolOptions): StageTool<DirValue> {
       };
     },
     render: (ctx) =>
-      ctx.ui.toggle({
-        pressed$: computed(() => ctx.value$.get() === "rtl"),
-        label: computed(() => ctx.value$.get().toUpperCase()),
+      ctx.ui.select({
+        value$: ctx.value$,
+        heading: ariaLabel,
+        icon: options?.icon === undefined ? "arrow-left-right" : options.icon,
+        options: DIR_OPTIONS,
         ariaLabel,
-        title: computed(() => `${ariaLabel}: ${ctx.value$.get().toUpperCase()}`),
-        onToggle: () => ctx.set(ctx.value$.get() === "rtl" ? "ltr" : "rtl"),
+        title: ariaLabel,
+        onChange: ctx.set,
       }),
   });
 }

@@ -1,5 +1,5 @@
-import { cls, el, isView, listen, match, trackSize, type View, view } from "@embra/dom";
-import { computed, flush, type Readable, writable } from "@embra/reactivity";
+import { el, isView, listen, match, trackSize, type View, view } from "@embra/dom";
+import { derived, flush, type Readable, writable } from "@embra/reactivity";
 import { normalizeSlotGroups } from "../globals";
 import type { StageStatus, StageTool, ToolbarConfig, ToolbarSlotEntry, ToolShellContext } from "../types";
 import { computeToolbarLayout, type ToolbarLayoutItem, type ToolbarSlotName } from "./toolbar-layout";
@@ -11,8 +11,8 @@ export interface ToolbarProps {
   readonly inspectorOpen$: Readable<boolean>;
   readonly copied$: Readable<boolean>;
   readonly canvasUrl$: Readable<string>;
-  readonly onToggleMount: () => void;
   readonly onCopy: () => void;
+  readonly onOpenInspector: () => void;
   readonly onToggleInspector: () => void;
 }
 
@@ -57,29 +57,28 @@ export function Toolbar(props: ToolbarProps): View<HTMLElement> {
     const compact$ = s.use(writable(false));
     const overflowCount$ = s.use(writable(0));
     const overflowOpen$ = s.use(writable(false));
-    const mounted$ = computed(() => props.status$.get().mounted);
 
-    const statusTone$ = computed(() => {
-      const st = props.status$.get();
-      const hasLeaks = st.leakTracking === "active" && st.leakCount !== null && st.leakCount > 0;
-      if (st.errors.length > 0 || hasLeaks) return "fail";
-      if (!st.mounted && st.leakTracking === "active" && st.leakCount === 0) return "pass";
-      return "neutral";
-    });
-
-    const statusLabel$ = computed(() => {
-      const st = props.status$.get();
-      if (st.errors.length > 0) return `${st.errors.length} err`;
-      if (st.leakTracking === "active") {
-        if (st.mounted) return "tracking";
-        if (st.leakCount !== null) return st.leakCount === 0 ? "0 leaks" : `${st.leakCount} leaks`;
+    const statusBadge$ = derived(props.status$, (st): { tone: "fail" | "pass" | "neutral"; label: string } | null => {
+      if (st.errors.length > 0) {
+        return { tone: "fail", label: `${st.errors.length} err` };
       }
-      if (st.leakTracking === "not-applicable") return "no tracker";
-      if (st.leakTracking === "inactive") return "inactive";
-      return "ready";
+      if (st.leakTracking === "active" && st.leakCount !== null && st.leakCount > 0) {
+        return { tone: "fail", label: `${st.leakCount} leaks` };
+      }
+      if (!st.mounted && st.leakTracking !== null) {
+        if (st.leakTracking === "active" && st.leakCount === 0) {
+          return { tone: "pass", label: "0 leaks" };
+        }
+        return { tone: "neutral", label: "unmounted" };
+      }
+      return null;
     });
 
-    const copyLabel$ = computed(() => (props.copied$.get() ? "Copied" : "Copy for Agent"));
+    const statusHidden$ = derived(statusBadge$, (b) => b === null);
+    const statusTone$ = derived(statusBadge$, (b) => b?.tone ?? "neutral");
+    const statusLabel$ = derived(statusBadge$, (b) => b?.label ?? "");
+
+    const copyLabel$ = derived(props.copied$, (c) => (c ? "Copied" : "Copy for Agent"));
 
     const records: ToolItemRecord[] = [];
     const slotGroupMap: Record<ToolbarSlotName, SlotGroupRecord[]> = {
@@ -162,18 +161,19 @@ export function Toolbar(props: ToolbarProps): View<HTMLElement> {
       ...popoverRows,
     );
 
+    const overflowOpenStr$ = derived(overflowOpen$, (open) => (open ? "true" : "false"));
     const overflowBtn = s.h(
       "button",
       {
         type: "button",
         className: "btn btn-icon",
-        hidden: computed(() => overflowCount$.get() === 0),
+        hidden: derived(overflowCount$, (n) => n === 0),
         attrs: {
           "aria-label": "More tools",
           title: "More tools",
           "aria-haspopup": "menu",
-          "aria-expanded": computed(() => (overflowOpen$.get() ? "true" : "false")),
-          "data-active": computed(() => (overflowOpen$.get() ? "true" : "false")),
+          "aria-expanded": overflowOpenStr$,
+          "data-active": overflowOpenStr$,
         },
         on: {
           click: () => {
@@ -204,36 +204,21 @@ export function Toolbar(props: ToolbarProps): View<HTMLElement> {
       "div",
       { className: "toolbar-core" },
       s.h(
-        "div",
-        { className: "toolbar-group" },
-        s.h(
-          "div",
-          { className: "status-pill" },
-          s.h("span", { className: "status-dot", attrs: { "data-tone": statusTone$ } }),
-          s.h("span", statusLabel$),
-        ),
-        s.h(
-          "button",
-          {
-            type: "button",
-            className: "btn btn-icon",
-            attrs: {
-              "aria-label": computed(() => (mounted$.get() ? "Unmount" : "Mount")),
-              title: computed(() => (mounted$.get() ? "Unmount" : "Mount")),
-            },
-            on: { click: props.onToggleMount },
+        "button",
+        {
+          type: "button",
+          className: "status-pill",
+          hidden: statusHidden$,
+          attrs: {
+            "data-tone": statusTone$,
+            title: "Open diagnostics",
+            "aria-label": derived(statusBadge$, (badge) => (badge ? `Diagnostics: ${badge.label}` : null)),
           },
-          s.h(
-            match(mounted$, (_ms, mounted) =>
-              el("span", {
-                className: mounted ? "st-icon i-lucide-power" : "st-icon i-lucide-play",
-                attrs: { "aria-hidden": "true" },
-              }),
-            ),
-          ),
-        ),
+          on: { click: props.onOpenInspector },
+        },
+        s.h("span", { className: "status-dot", attrs: { "data-tone": statusTone$ } }),
+        s.h("span", statusLabel$),
       ),
-      el("span", { className: "toolbar-sep" }),
       s.h(
         "div",
         { className: "toolbar-group" },
@@ -255,7 +240,7 @@ export function Toolbar(props: ToolbarProps): View<HTMLElement> {
           "button",
           {
             type: "button",
-            className: cls("btn", { "btn-icon": compact$ }),
+            className: "btn btn-icon",
             attrs: {
               title: copyLabel$,
               "aria-label": copyLabel$,
@@ -270,37 +255,33 @@ export function Toolbar(props: ToolbarProps): View<HTMLElement> {
               }),
             ),
           ),
-          s.h("span", { hidden: compact$ }, copyLabel$),
         ),
-        s.h(
-          "button",
-          {
-            type: "button",
-            className: "btn btn-icon",
-            attrs: {
-              "aria-label": "Toggle inspector",
-              title: "Toggle inspector",
-              "data-active": computed(() => (props.inspectorOpen$.get() ? "true" : "false")),
-            },
-            on: { click: props.onToggleInspector },
+      ),
+      el("span", { className: "toolbar-sep" }),
+      s.h(
+        "button",
+        {
+          type: "button",
+          className: "btn btn-icon",
+          attrs: {
+            "aria-label": "Toggle inspector",
+            title: "Toggle inspector",
+            "data-active": derived(props.inspectorOpen$, (open) => (open ? "true" : "false")),
           },
-          el("span", { className: "st-icon i-lucide-panel-right", attrs: { "aria-hidden": "true" } }),
-        ),
+          on: { click: props.onToggleInspector },
+        },
+        el("span", { className: "st-icon i-lucide-panel-right", attrs: { "aria-hidden": "true" } }),
       ),
     );
 
-    let coreFullWidth = 0;
-    let coreCompactWidth = 0;
+    let coreWidth = 0;
     let compactMeasured = false;
+    let lastAvailableWidth = 0;
 
     const measureCurrentWidths = (asCompact: boolean): void => {
       const cw = Math.ceil(coreEl.getBoundingClientRect().width);
       if (cw > 0) {
-        if (asCompact) {
-          coreCompactWidth = cw;
-        } else {
-          coreFullWidth = cw;
-        }
+        coreWidth = cw;
       }
       for (const rec of records) {
         if (rec.el.parentNode !== rec.groupEl) continue;
@@ -326,14 +307,15 @@ export function Toolbar(props: ToolbarProps): View<HTMLElement> {
 
     const recompute = (availableWidth: number): void => {
       if (availableWidth <= 0) return;
+      lastAvailableWidth = availableWidth;
 
       measureCurrentWidths(compact$.peek());
 
       const buildInput = () => ({
         availableWidth,
         items: toLayoutItems(),
-        coreFullWidth,
-        coreCompactWidth: coreCompactWidth > 0 ? coreCompactWidth : coreFullWidth,
+        coreFullWidth: coreWidth,
+        coreCompactWidth: coreWidth,
         overflowButtonWidth: OVERFLOW_BTN_WIDTH,
         itemGap: ITEM_GAP,
         slotGap: SLOT_GAP,
@@ -387,6 +369,18 @@ export function Toolbar(props: ToolbarProps): View<HTMLElement> {
         overflowOpen$.set(false);
       }
     };
+
+    const statusLayoutKey$ = derived([statusHidden$, statusLabel$], (hidden, label) => `${hidden}:${label}`);
+    s.use(
+      statusLayoutKey$.subscribe(
+        () => {
+          if (lastAvailableWidth > 0) {
+            recompute(lastAvailableWidth);
+          }
+        },
+        { immediate: false },
+      ),
+    );
 
     return s.h(
       "header",

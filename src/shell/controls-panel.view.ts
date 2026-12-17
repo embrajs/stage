@@ -1,5 +1,5 @@
 import { bindChecked, bindValue, each, el, type View, type ViewScope, view, when } from "@embra/dom";
-import { computed, type Readable, withSetter } from "@embra/reactivity";
+import { derived, type Readable, withSetter } from "@embra/reactivity";
 import type { ControlSchema } from "../types";
 
 export interface ControlsPanelProps {
@@ -10,23 +10,17 @@ export interface ControlsPanelProps {
 
 export function ControlsPanel(props: ControlsPanelProps): View<HTMLElement> {
   return view((s) => {
-    const controlKeys$ = computed(() => Object.keys(props.schema$.get()));
-    const hasControls$ = computed(() => controlKeys$.get().length > 0);
+    const controlKeys$ = derived(props.schema$, Object.keys);
+    const hasControls$ = derived(controlKeys$, (keys) => keys.length > 0);
 
     const renderControlRow = (_rs: ViewScope, key$: Readable<string>) => {
       const key = key$.peek();
       const def = props.schema$.peek()[key];
 
-      const value$ = computed(() => {
-        const values = props.values$.get();
-        return Object.hasOwn(values, key) ? values[key] : def.initial;
-      });
+      const value$ = derived(props.values$, (values) => (Object.hasOwn(values, key) ? values[key] : def.initial));
 
       if (def.kind === "bool") {
-        const boolBinding$ = withSetter(
-          computed(() => Boolean(value$.get())),
-          (next: boolean) => props.onPatch({ [key]: next }),
-        );
+        const boolBinding$ = withSetter(derived(value$, Boolean), (next: boolean) => props.onPatch({ [key]: next }));
         return _rs.h(
           "label",
           { className: "check-row" },
@@ -44,8 +38,7 @@ export function ControlsPanel(props: ControlsPanelProps): View<HTMLElement> {
       }
 
       if (def.kind === "select") {
-        const idxStr$ = computed(() => {
-          const cur = value$.get();
+        const idxStr$ = derived(value$, (cur) => {
           const idx = def.options.findIndex((opt) => Object.is(opt, cur));
           return String(Math.max(idx, 0));
         });
@@ -80,7 +73,7 @@ export function ControlsPanel(props: ControlsPanelProps): View<HTMLElement> {
       }
 
       if (def.kind === "number") {
-        const strValue$ = computed(() => String(value$.get()));
+        const strValue$ = derived(value$, String);
         const numInput = _rs.h("input", {
           type: "number",
           className: "input",
@@ -133,10 +126,7 @@ export function ControlsPanel(props: ControlsPanelProps): View<HTMLElement> {
       }
 
       // text
-      const textBinding$ = withSetter(
-        computed(() => String(value$.get())),
-        (next: string) => props.onPatch({ [key]: next }),
-      );
+      const textBinding$ = withSetter(derived(value$, String), (next: string) => props.onPatch({ [key]: next }));
       return _rs.h(
         "div",
         { className: "control-row" },
@@ -162,10 +152,14 @@ export function ControlsPanel(props: ControlsPanelProps): View<HTMLElement> {
               "button",
               {
                 type: "button",
-                className: "btn",
+                className: "btn btn-icon",
+                attrs: {
+                  "aria-label": "Reset",
+                  title: "Reset controls",
+                },
                 on: { click: () => props.onPatch(null) },
               },
-              "Reset",
+              el("span", { className: "st-icon i-lucide-rotate-ccw", attrs: { "aria-hidden": "true" } }),
             ),
           ),
         ),

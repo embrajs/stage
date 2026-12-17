@@ -1,5 +1,5 @@
 import { view } from "@embra/dom";
-import { computed, writable } from "@embra/reactivity";
+import { derived, writable } from "@embra/reactivity";
 import { ctrl, defineStage } from "@embra/stage";
 import { ControlsPanel } from "../../src/shell/controls-panel.view";
 import type { ControlSchema } from "../../src/types";
@@ -89,7 +89,7 @@ export default defineStage({
                   border: "1px solid rgba(128, 120, 112, 0.3)",
                 },
               },
-              computed(() => JSON.stringify(values$.get(), null, 2)),
+              derived(values$, (v) => JSON.stringify(v, null, 2)),
             ),
           );
         }),

@@ -2,17 +2,20 @@ import { isView, mount, view } from "@embra/dom";
 import { flush, writable } from "@embra/reactivity";
 import { describe, expect, it, vi } from "vitest";
 import { createToolUi } from "../shell/tool-ui";
-import type { StageStatus, ToolCanvasContext, ToolShellContext } from "../types";
+import type { StageColorScheme, StageStatus, ToolCanvasContext, ToolShellContext } from "../types";
 import { backgroundTool, dirTool, localeTool, themeTool, viewportTool } from "./index";
 
-function makeCanvasCtx(): ToolCanvasContext {
+function makeCanvasCtx(initialScheme: StageColorScheme = "light") {
   const doc = document.implementation.createHTMLDocument("tool-test");
-  return {
+  const colorScheme$ = writable<StageColorScheme>(initialScheme);
+  const ctx: ToolCanvasContext = {
     window: { document: doc } as unknown as Window,
     document: doc,
     stage: "demo",
     scene: "Main",
+    colorScheme$,
   };
+  return Object.assign(ctx, { colorScheme$ });
 }
 
 function makeShellCtx<T>(initial: T, statusOverrides?: Partial<StageStatus>) {
@@ -87,17 +90,22 @@ describe("@embra/stage/tools", () => {
     if (typeof cleanup2 === "function") cleanup2();
     expect(canvas.document.documentElement.getAttribute("data-theme")).toBe("override");
 
-    // Default toggle UI renders sun/moon and toggles light <-> dark
+    // Default light/dark renders select with THEME heading, sun/moon icons, and no toolbar chevron
     const { ctx, value$ } = makeShellCtx<"light" | "dark">("light");
     const host = document.createElement("div");
     const stop = mount(host, tool.render(ctx));
-    const btn = host.querySelector("button") as HTMLButtonElement;
-    expect(btn.getAttribute("aria-pressed")).toBe("false");
-    btn.click();
+    const sel = host.querySelector("select") as HTMLSelectElement;
+    expect(sel.getAttribute("aria-label")).toBe("Theme");
+    expect(host.querySelector("optgroup legend")?.textContent).toBe("Theme");
+    expect(host.querySelector(".select-chevron")).toBeNull();
+    expect(host.querySelector(".select-icon .i-lucide-sun")).not.toBeNull();
+    sel.value = "dark";
+    sel.dispatchEvent(new Event("change"));
     flush();
     expect(value$.get()).toBe("dark");
-    expect(btn.getAttribute("aria-pressed")).toBe("true");
-    btn.click();
+    expect(host.querySelector(".select-icon .i-lucide-moon")).not.toBeNull();
+    sel.value = "light";
+    sel.dispatchEvent(new Event("change"));
     flush();
     expect(value$.get()).toBe("light");
     stop();
@@ -129,11 +137,15 @@ describe("@embra/stage/tools", () => {
     expect(multiTool.priority).toBe(5);
     expect(multiTool.initial).toBe("light");
     expect(typeof multiTool.reload).toBe("function");
-    const reloadFn = multiTool.reload as (from: string, to: string) => boolean;
-    expect(reloadFn("light", "dark")).toBe(false); // shared load -> instant
-    expect(reloadFn("light", "unstyled")).toBe(true); // leaving CSS -> reload
-    expect(reloadFn("light", "alt")).toBe(true); // switching CSS -> reload
-    expect(reloadFn("unstyled", "light")).toBe(false); // entering CSS from clean iframe -> no reload
+    const reloadFn = multiTool.reload as (
+      from: string,
+      to: string,
+      ctx: { readonly colorScheme: StageColorScheme },
+    ) => boolean;
+    expect(reloadFn("light", "dark", { colorScheme: "light" })).toBe(false); // shared load -> instant
+    expect(reloadFn("light", "unstyled", { colorScheme: "light" })).toBe(true); // leaving CSS -> reload
+    expect(reloadFn("light", "alt", { colorScheme: "light" })).toBe(true); // switching CSS -> reload
+    expect(reloadFn("unstyled", "light", { colorScheme: "light" })).toBe(false); // entering CSS from clean iframe -> no reload
 
     const canvas2 = makeCanvasCtx();
     canvas2.document.documentElement.setAttribute("data-existing", "orig");
@@ -173,7 +185,7 @@ describe("@embra/stage/tools", () => {
     expect(v3.get()).toBe("unstyled");
     stop3();
 
-    // attr: null + colorScheme: false (also renders 2-item string list toggle using default sun/moon icons)
+    // attr: null + colorScheme: false (custom 2-item string list renders select with default trigger icon and plain text options)
     const noAttrTool = themeTool(["light", "dark"] as const, { attr: null, colorScheme: false });
     const canvas3 = makeCanvasCtx();
     const cNoAttr = await noAttrTool.apply?.("dark", canvas3);
@@ -183,22 +195,9 @@ describe("@embra/stage/tools", () => {
     const { ctx: naCtx } = makeShellCtx<"light" | "dark">("light");
     const naHost = document.createElement("div");
     const naStop = mount(naHost, noAttrTool.render(naCtx));
-    expect(naHost.querySelector(".i-lucide-sun")).not.toBeNull();
+    expect(naHost.querySelector(".select-icon .i-lucide-eclipse")).not.toBeNull();
+    expect(naHost.querySelector(".select-option-icon")).toBeNull();
     naStop();
-
-    // Custom 2-option light/dark toggle with icon: null falls back to text label + custom multi-list stays text-only unless icon is given
-    const textToggle = themeTool([
-      { id: "light", label: "Day", icon: null },
-      { id: "dark", label: "Night", icon: null },
-    ]);
-    const { ctx: ttCtx, value$: ttVal } = makeShellCtx<"light" | "dark">("light");
-    const ttHost = document.createElement("div");
-    const ttStop = mount(ttHost, textToggle.render(ttCtx));
-    expect(ttHost.querySelector("button")?.textContent).toBe("Day");
-    ttVal.set("dark");
-    flush();
-    expect(ttHost.querySelector("button")?.textContent).toBe("Night");
-    ttStop();
 
     const plainThemes = themeTool(["ocean", "forest", "desert"] as const, { icon: null });
     const { ctx: ptCtx } = makeShellCtx<"ocean" | "forest" | "desert">("ocean");
@@ -245,71 +244,59 @@ describe("@embra/stage/tools", () => {
     expect(alHost.querySelectorAll("option .select-option-icon")).toHaveLength(3);
     alStop();
 
-    const autoReload = autoWithLoad.reload as (from: string, to: string) => boolean;
-    expect(autoReload("auto", "day")).toBe(false);
-    expect(autoReload("auto", "night")).toBe(false);
-    expect(autoReload("auto", "unstyled")).toBe(true);
-    expect(autoReload("unstyled", "auto")).toBe(false);
-    expect(autoReload("missing", "auto")).toBe(false);
-    const origMatchMedia = window.matchMedia;
-    (window as unknown as { matchMedia: () => { matches: boolean } }).matchMedia = () => ({ matches: true });
-    expect(autoReload("auto", "night")).toBe(false);
-    (window as unknown as { matchMedia: typeof origMatchMedia }).matchMedia = origMatchMedia;
+    const autoReload = autoWithLoad.reload as (
+      from: string,
+      to: string,
+      ctx: { readonly colorScheme: StageColorScheme },
+    ) => boolean;
+    expect(autoReload("auto", "day", { colorScheme: "light" })).toBe(false);
+    expect(autoReload("auto", "night", { colorScheme: "light" })).toBe(false);
+    expect(autoReload("auto", "unstyled", { colorScheme: "light" })).toBe(true);
+    expect(autoReload("unstyled", "auto", { colorScheme: "light" })).toBe(false);
+    expect(autoReload("missing", "auto", { colorScheme: "light" })).toBe(false);
+    expect(autoReload("auto", "night", { colorScheme: "dark" })).toBe(false);
 
-    // Mock matchMedia on canvas window to test light -> dark -> same -> light live transitions
-    const listeners = new Set<(e: MediaQueryListEvent) => void>();
-    const mql = {
-      matches: true,
-      addEventListener: (_type: string, fn: (e: MediaQueryListEvent) => void) => listeners.add(fn),
-      removeEventListener: (_type: string, fn: (e: MediaQueryListEvent) => void) => listeners.delete(fn),
-    };
-    const triggerMql = (matches: boolean) => {
-      mql.matches = matches;
-      for (const fn of listeners) {
-        fn({ matches } as MediaQueryListEvent);
-      }
-    };
-    const canvas4 = makeCanvasCtx();
-    (canvas4.window as unknown as { matchMedia: () => typeof mql }).matchMedia = () => mql;
-
-    // Initial matches: true -> delegates to "night"
+    // Live colorScheme$ transitions: dark -> light -> same -> dispose
+    const canvas4 = makeCanvasCtx("dark");
     const disposeAuto = await autoWithLoad.apply?.("auto", canvas4);
     expect(canvas4.document.documentElement.getAttribute("data-theme")).toBe("night");
 
-    // Same matches event -> no-op
-    triggerMql(true);
     // Flip to light -> delegates to "day"
-    triggerMql(false);
+    canvas4.colorScheme$.set("light");
     await new Promise((r) => setTimeout(r, 10));
     expect(canvas4.document.documentElement.getAttribute("data-theme")).toBe("day");
     if (typeof disposeAuto === "function") disposeAuto();
     expect(canvas4.document.documentElement.getAttribute("data-theme")).toBeNull();
-    expect(listeners.size).toBe(0);
+
+    // Same resolved target transition -> no-op
+    const sameAuto = themeTool([
+      { id: "auto", light: "day", dark: "day" },
+      { id: "day", label: "Day" },
+    ] as const);
+    const disposeSame = await sameAuto.apply?.("auto", canvas4);
+    canvas4.colorScheme$.set("dark");
+    expect(canvas4.document.documentElement.getAttribute("data-theme")).toBe("day");
+    if (typeof disposeSame === "function") disposeSame();
 
     // Disposing while async delegated apply is still in-flight cleans up stale result cleanly
-    mql.matches = false;
+    canvas4.colorScheme$.set("light");
     const disposeSlow = await autoWithLoad.apply?.("slow-auto", canvas4);
     expect(canvas4.document.documentElement.getAttribute("data-theme")).toBe("day");
-    triggerMql(true); // starts async slow-dark apply
+    canvas4.colorScheme$.set("dark"); // starts async slow-dark apply
     if (typeof disposeSlow === "function") disposeSlow(); // dispose before slowLoad resolves
     resolveSlowLoad();
     await new Promise((r) => setTimeout(r, 10));
     expect(canvas4.document.documentElement.getAttribute("data-theme")).toBeNull();
 
-    // Missing/non-concrete auto targets & window without matchMedia handled safely
-    mql.matches = false;
+    // Missing/non-concrete auto targets handled safely
+    canvas4.colorScheme$.set("light");
     const disposeBroken = await autoWithLoad.apply?.("broken-auto", canvas4);
     expect(canvas4.document.documentElement.getAttribute("data-theme")).toBe("day");
-    triggerMql(true); // points to "auto" (non-concrete) -> clears active & safely returns
+    canvas4.colorScheme$.set("dark"); // points to "auto" (non-concrete) -> clears active & safely returns
     expect(canvas4.document.documentElement.getAttribute("data-theme")).toBeNull();
     if (typeof disposeBroken === "function") disposeBroken();
     const disposeBrokenDark = await autoWithLoad.apply?.("broken-auto", canvas4);
     if (typeof disposeBrokenDark === "function") disposeBrokenDark();
-
-    const canvasNoMql = makeCanvasCtx();
-    const disposeNoMql = await autoWithLoad.apply?.("auto", canvasNoMql);
-    expect(canvasNoMql.document.documentElement.getAttribute("data-theme")).toBe("day");
-    if (typeof disposeNoMql === "function") disposeNoMql();
   });
 
   it("backgroundTool supports default select presets, solid colors, checkerboard grid, 2-item grid toggle, and cleanup", async () => {
@@ -446,21 +433,30 @@ describe("@embra/stage/tools", () => {
     const { ctx, value$ } = makeShellCtx<"ltr" | "rtl">("ltr");
     const host = document.createElement("div");
     const stop = mount(host, tool.render(ctx));
-    const btn = host.querySelector("button") as HTMLButtonElement;
-    expect(btn.textContent).toBe("LTR");
-    btn.click();
+    const sel = host.querySelector("select") as HTMLSelectElement;
+    expect(sel.getAttribute("aria-label")).toBe("Direction");
+    expect(host.querySelector("optgroup legend")?.textContent).toBe("Direction");
+    expect(host.querySelector(".select-icon .i-lucide-arrow-left-right")).not.toBeNull();
+    expect(sel.value).toBe("ltr");
+    sel.value = "rtl";
+    sel.dispatchEvent(new Event("change"));
     flush();
     expect(value$.get()).toBe("rtl");
-    expect(btn.textContent).toBe("RTL");
-    btn.click();
+    sel.value = "ltr";
+    sel.dispatchEvent(new Event("change"));
     flush();
     expect(value$.get()).toBe("ltr");
     stop();
 
-    const custom = dirTool({ id: "direction", initial: "rtl", label: "Dir", priority: 2 });
+    const custom = dirTool({ id: "direction", initial: "rtl", label: "Dir", icon: null, priority: 2 });
     expect(custom.id).toBe("direction");
     expect(custom.priority).toBe(2);
     expect(custom.initial).toBe("rtl");
+    const { ctx: cdCtx } = makeShellCtx<"ltr" | "rtl">("rtl");
+    const cdHost = document.createElement("div");
+    const cdStop = mount(cdHost, custom.render(cdCtx));
+    expect(cdHost.querySelector(".select-icon")).toBeNull();
+    cdStop();
   });
 
   it("localeTool updates html[lang], invokes custom apply/cleanup, and renders select", async () => {

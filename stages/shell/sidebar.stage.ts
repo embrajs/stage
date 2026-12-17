@@ -1,5 +1,5 @@
 import { view } from "@embra/dom";
-import { computed, writable } from "@embra/reactivity";
+import { computed, derived, writable } from "@embra/reactivity";
 import { ctrl, defineStage, type StageBrandConfig } from "@embra/stage";
 import { Sidebar } from "../../src/shell/sidebar.view";
 import type { ShellTheme, ShellThemeMode, StageMetaState } from "../../src/shell/types";
@@ -72,10 +72,10 @@ export default defineStage({
           "primitives/sash",
         ),
       },
-      render: (controls, { globals$ }) =>
+      render: (controls, ctx) =>
         view((s) => {
           const shellThemeMode$ = s.use(writable<ShellThemeMode>("system"));
-          const stageTheme$ = resolvePreviewTheme(globals$, s);
+          const stageTheme$ = resolvePreviewTheme(ctx);
           const previewTheme$ = computed<ShellTheme>(() => {
             const mode = shellThemeMode$.get();
             return mode !== "system" ? mode : stageTheme$.get();
@@ -85,7 +85,7 @@ export default defineStage({
               view((vs) => {
                 const metaMap$ = vs.use(writable<ReadonlyMap<string, StageMetaState>>(SAMPLE_META));
                 const activeSceneName$ = vs.use(writable<string | null>("Overview"));
-                const activeStageId$ = computed(() => controls.activeStage.get() as string | null);
+                const activeStageId$ = derived(controls.activeStage, (id): string | null => id);
                 return vs.h(
                   Sidebar({
                     entries: SAMPLE_ENTRIES,

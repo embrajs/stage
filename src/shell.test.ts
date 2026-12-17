@@ -221,6 +221,7 @@ describe("shell UI & createStage", () => {
         currentStatus = { ...currentStatus, globals: { ...values } };
         return currentStatus;
       }),
+      setColorScheme: vi.fn(),
       mount: vi.fn(async () => {
         currentStatus = { ...currentStatus, mounted: true, leakCount: null, leaks: null };
         return currentStatus;
@@ -367,9 +368,11 @@ describe("shell UI & createStage", () => {
     darkShellBtn.click();
     flush();
     expect(shellEl?.getAttribute("data-shell-theme")).toBe("dark");
+    expect(handle1.setColorScheme).toHaveBeenCalledWith("dark");
     lightShellBtn.click();
     flush();
     expect(shellEl?.getAttribute("data-shell-theme")).toBe("light");
+    expect(handle1.setColorScheme).toHaveBeenCalledWith("light");
 
     await new Promise((r) => setTimeout(r, 10));
     expect(handle1.setControls).toHaveBeenCalledWith({ label: "Typed" });
@@ -377,7 +380,7 @@ describe("shell UI & createStage", () => {
     expect(handle1.setControls).toHaveBeenCalledWith({ count: 6 });
     expect(handle1.setControls).toHaveBeenCalledWith({ size: "lg" });
 
-    // Toolbar buttons: Unmount -> Mount, Inspector toggle, Viewport presets, Copy for Agent
+    // Diagnostics Unmount -> Mount & toolbar status badge (hidden when healthy, visible on unmounted/error/leak)
     const buttons = Array.from(shadow.querySelectorAll("button"));
     const findBtn = (txt: string) => {
       const btn = buttons.find((b) => b.textContent === txt);
@@ -385,16 +388,22 @@ describe("shell UI & createStage", () => {
       return btn;
     };
 
-    const unmountBtn = shadow.querySelector('button[aria-label="Unmount"]') as HTMLButtonElement;
+    const statusPill = shadow.querySelector(".status-pill") as HTMLButtonElement;
+    expect(statusPill.hidden).toBe(true);
+
+    const unmountBtn = shadow.querySelector('.inspector button[aria-label="Unmount"]') as HTMLButtonElement;
     await unmountBtn.click();
     await new Promise((r) => setTimeout(r, 10));
     expect(handle1.unmount).toHaveBeenCalledTimes(1);
-    expect(shadow.querySelector(".status-dot")?.getAttribute("data-tone")).toBe("pass");
+    expect(statusPill.hidden).toBe(false);
+    expect(statusPill.getAttribute("data-tone")).toBe("pass");
+    expect(statusPill.textContent).toContain("0 leaks");
 
-    const mountBtn = shadow.querySelector('button[aria-label="Mount"]') as HTMLButtonElement;
+    const mountBtn = shadow.querySelector('.inspector button[aria-label="Mount"]') as HTMLButtonElement;
     await mountBtn.click();
     await new Promise((r) => setTimeout(r, 10));
     expect(handle1.mount).toHaveBeenCalledTimes(1);
+    expect(statusPill.hidden).toBe(true);
 
     // Simulate error & leak diagnostics rendering
     channel1.onStatusChange({
@@ -412,11 +421,13 @@ describe("shell UI & createStage", () => {
       ],
     });
     flush();
+    expect(statusPill.hidden).toBe(false);
+    expect(statusPill.getAttribute("data-tone")).toBe("fail");
     expect(shadow.querySelector(".status-dot")?.getAttribute("data-tone")).toBe("fail");
     expect(shadow.querySelectorAll(".diag-error")).toHaveLength(4);
-    expect(shadow.querySelector(".status-pill")?.textContent).toContain("2 err");
+    expect(statusPill.textContent).toContain("2 err");
 
-    // Check remaining status pill variants
+    // Check remaining status badge variants
     channel1.onStatusChange({
       ...currentStatus,
       mounted: false,
@@ -426,7 +437,8 @@ describe("shell UI & createStage", () => {
       leaks: [],
     });
     flush();
-    expect(shadow.querySelector(".status-pill")?.textContent).toContain("2 leaks");
+    expect(statusPill.hidden).toBe(false);
+    expect(statusPill.textContent).toContain("2 leaks");
 
     channel1.onStatusChange({
       ...currentStatus,
@@ -437,7 +449,8 @@ describe("shell UI & createStage", () => {
       leaks: null,
     });
     flush();
-    expect(shadow.querySelector(".status-pill")?.textContent).toContain("ready");
+    expect(statusPill.hidden).toBe(false);
+    expect(statusPill.textContent).toContain("unmounted");
 
     channel1.onStatusChange({
       ...currentStatus,
@@ -448,31 +461,24 @@ describe("shell UI & createStage", () => {
       leaks: null,
     });
     flush();
-    expect(shadow.querySelector(".status-pill")?.textContent).toContain("no tracker");
+    expect(statusPill.hidden).toBe(false);
+    expect(statusPill.textContent).toContain("unmounted");
 
-    channel1.onStatusChange({
-      ...currentStatus,
-      mounted: false,
-      errors: [],
-      leakTracking: "inactive",
-      leakCount: null,
-      leaks: null,
-    });
-    flush();
-    expect(shadow.querySelector(".status-pill")?.textContent).toContain("inactive");
-
-    // Copy for Agent (with clipboard rejection + timer restore)
+    // Copy for Agent icon button (with clipboard rejection + timer restore)
+    const copyBtn = shadow.querySelector('button[aria-label="Copy for Agent"]') as HTMLButtonElement;
     writeText.mockRejectedValueOnce(new Error("clipboard denied"));
-    findBtn("Copy for Agent").click();
+    copyBtn.click();
+    flush();
+    expect(copyBtn.getAttribute("aria-label")).toBe("Copied");
     await new Promise((r) => setTimeout(r, 1250));
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText.mock.calls[0][0]).toContain("Stage/Scene: button/Playground");
     expect(writeText.mock.calls[0][0]).toContain('Globals: {"theme":"dark","bg":"default","dir":"ltr"}');
     expect(writeText.mock.calls[0][0]).not.toContain("embedded=1");
-    expect(findBtn("Copy for Agent").textContent).toBe("Copy for Agent");
+    expect(copyBtn.getAttribute("aria-label")).toBe("Copy for Agent");
 
     // Reset button
-    findBtn("Reset").click();
+    (shadow.querySelector('.inspector button[aria-label="Reset"]') as HTMLButtonElement).click();
     await new Promise((r) => setTimeout(r, 10));
     expect(handle1.setControls).toHaveBeenCalledWith(null);
 
@@ -498,6 +504,14 @@ describe("shell UI & createStage", () => {
     expect(iframe.getAttribute("data-dragging")).toBe("false");
 
     const inspectorBtn = shadow.querySelector('button[aria-label="Toggle inspector"]') as HTMLButtonElement;
+    inspectorBtn.click();
+    flush();
+    expect(shellEl?.getAttribute("data-inspector")).toBe("closed");
+
+    // Clicking visible status badge re-opens Inspector
+    statusPill.click();
+    flush();
+    expect(shellEl?.getAttribute("data-inspector")).toBe("open");
     inspectorBtn.click();
     flush();
     expect(shellEl?.getAttribute("data-inspector")).toBe("closed");
@@ -575,8 +589,9 @@ describe("shell UI & createStage", () => {
     expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("stage")).toBe("button");
 
     // Trigger pending live setGlobals (dir=rtl), then immediately switch reload:true styles tool so stale setGlobals resolves after frame change
-    const dirBtn = shadow.querySelector('button[aria-label="Text direction"]') as HTMLButtonElement;
-    dirBtn.click(); // sets dir=rtl (no activeHandle right now after stage switch)
+    const dirSelect = shadow.querySelector('select[aria-label="Direction"]') as HTMLSelectElement;
+    dirSelect.value = "rtl";
+    dirSelect.dispatchEvent(new Event("change")); // sets dir=rtl (no activeHandle right now after stage switch)
 
     // Reconnect activeHandle on current frame to test pending setGlobals stale guard + styles reload
     const frameIdCur = new URL(iframe.getAttribute("src") ?? "").searchParams.get("frame") ?? "";
@@ -592,8 +607,10 @@ describe("shell UI & createStage", () => {
       },
       handle1,
     );
-    dirBtn.click(); // rtl -> ltr (resolves immediately)
-    dirBtn.click(); // ltr -> rtl (stays pending)
+    dirSelect.value = "ltr";
+    dirSelect.dispatchEvent(new Event("change")); // rtl -> ltr (resolves immediately)
+    dirSelect.value = "rtl";
+    dirSelect.dispatchEvent(new Event("change")); // ltr -> rtl (stays pending)
 
     // Switch conditional-reload themeTool (dark -> unstyled) -> reloads iframe with new frameId, stale channel1 & pending setGlobals ignored
     themeSelect.value = "dark";
@@ -757,9 +774,7 @@ describe("shell UI & createStage", () => {
     expect((await api.set({ a: 1 })).stage).toBeNull();
     expect((await api.mount()).stage).toBeNull();
     expect((await api.unmount()).stage).toBeNull();
-    const copyBtn = Array.from(shadow?.querySelectorAll("button") ?? []).find(
-      (b) => b.textContent === "Copy for Agent",
-    );
+    const copyBtn = shadow?.querySelector('button[aria-label="Copy for Agent"]') as HTMLButtonElement | null;
     copyBtn?.click();
     api.dispose();
 
@@ -768,9 +783,9 @@ describe("shell UI & createStage", () => {
     const noClipApi = (await createStage({ target: winNoClip.target, stages: {} }, winNoClip.win)) as Awaited<
       ReturnType<typeof createStage>
     > & { dispose(): void };
-    const copyBtn2 = Array.from(winNoClip.target.shadowRoot?.querySelectorAll("button") ?? []).find(
-      (b) => b.textContent === "Copy for Agent",
-    );
+    const copyBtn2 = winNoClip.target.shadowRoot?.querySelector(
+      'button[aria-label="Copy for Agent"]',
+    ) as HTMLButtonElement | null;
     copyBtn2?.click();
     noClipApi.dispose();
 

@@ -68,7 +68,10 @@ describe("defineStage type inference & validation", () => {
     const argsRenderer: Renderer<string, "args"> = {
       mode: "args",
       mount(_container, render, ctx) {
-        const result: string = render({} as never, ctx.controls, { globals$: ctx.globals$ });
+        const result: string = render({} as never, ctx.controls, {
+          globals$: ctx.globals$,
+          colorScheme$: ctx.colorScheme$,
+        });
         void result;
         // @ts-expect-error args mode requires 3 parameters
         render({} as never);
@@ -105,8 +108,12 @@ describe("defineStage type inference & validation", () => {
     const badControlsRenderer: Renderer<MountTarget, "controls"> = {
       mode: "controls",
       mount(_container, render, ctx) {
-        // @ts-expect-error controls mode takes (controls, ctx), not (args, controls, ctx)
-        return { dispose: () => void render({} as never, ctx.controls, { globals$: ctx.globals$ }) };
+        return {
+          dispose: () => {
+            // @ts-expect-error controls mode takes (controls, ctx), not (args, controls, ctx)
+            void render({} as never, ctx.controls, { globals$: ctx.globals$, colorScheme$: ctx.colorScheme$ });
+          },
+        };
       },
     };
     void badControlsRenderer;

@@ -1,5 +1,5 @@
 import { view } from "@embra/dom";
-import { computed, type Readable, writable } from "@embra/reactivity";
+import { derived, type Readable, writable } from "@embra/reactivity";
 import {
   ctrl,
   defineStage,
@@ -60,21 +60,23 @@ function makeStatus(opts: {
   };
 }
 
+const FALSE$: Readable<boolean> = writable(false);
+const NULL_HEIGHT$: Readable<number | null> = writable<number | null>(null);
+
 function makePreviewToolContext(
   globals$: ReturnType<typeof writable<Record<string, unknown>>>,
   viewportWidth$: ReturnType<typeof writable<number | null>>,
   status$: { get(): StageStatus; peek(): StageStatus; subscribe: any },
 ): (tool: StageTool<any>, compact$?: Readable<boolean>) => ToolShellContext<any> {
   const ui = createToolUi();
-  const fallbackCompact$ = computed(() => false);
-  return (tool, compact$ = fallbackCompact$) => ({
-    value$: computed(() => globals$.get()[tool.id]),
+  return (tool, compact$ = FALSE$) => ({
+    value$: derived(globals$, (g) => g[tool.id]),
     set: (val) => globals$.set({ ...globals$.get(), [tool.id]: val }),
     reset: () => globals$.set({ ...globals$.get(), [tool.id]: tool.initial }),
     getGlobal: (id) => globals$.get()[id],
     setGlobal: (id, val) => globals$.set({ ...globals$.get(), [id]: val }),
     viewportWidth$,
-    viewportHeight$: computed(() => null),
+    viewportHeight$: NULL_HEIGHT$,
     setViewport: (w) => viewportWidth$.set(w),
     status$: status$ as ToolShellContext["status$"],
     compact$,
@@ -110,8 +112,8 @@ export default defineStage({
                   inspectorOpen$: vs.use(writable(true)),
                   copied$: vs.use(writable(false)),
                   canvasUrl$: vs.use(writable("?canvas=1&stage=button&scene=Playground")),
-                  onToggleMount: noop,
                   onCopy: noop,
+                  onOpenInspector: noop,
                   onToggleInspector: noop,
                 }),
               );
@@ -135,49 +137,47 @@ export default defineStage({
         leakCount: ctrl.number(0, { min: 0, max: 5, step: 1 }),
         inspectorOpen: ctrl.bool(true),
       },
-      render: (controls, { globals$: stageGlobals$ }) =>
-        view((outer) =>
-          outer.h(
-            ShellPreview({ theme: resolvePreviewTheme(stageGlobals$, outer), width: "100%" }, () =>
-              view((s) => {
-                const globals$ = s.use(
-                  writable<Record<string, unknown>>({
-                    theme: "auto",
-                    bg: "default",
-                    dir: "ltr",
-                    locale: "en",
-                  }),
-                );
-                const viewportWidth$ = s.use(writable<number | null>(768));
-                const copied$ = s.use(writable(false));
-                const status$ = computed<StageStatus>(() =>
-                  makeStatus({
-                    mounted: controls.mounted.get(),
-                    errors: controls.errorCount.get(),
-                    leaks: controls.leakCount.get(),
-                    tracking: "active",
-                  }),
-                );
-                return s.h(
-                  "div",
-                  { style: { width: computed(() => `${controls.width.get()}px`), maxWidth: "100%" } },
-                  s.h(
-                    Toolbar({
-                      toolbar: SAMPLE_TOOLBAR,
-                      getToolContext: makePreviewToolContext(globals$, viewportWidth$, status$),
-                      status$,
-                      inspectorOpen$: controls.inspectorOpen,
-                      copied$,
-                      canvasUrl$: s.use(writable("?canvas=1&stage=button&scene=Playground")),
-                      onToggleMount: () => controls.mounted.set(!controls.mounted.get()),
-                      onCopy: () => copied$.set(!copied$.get()),
-                      onToggleInspector: () => controls.inspectorOpen.set(!controls.inspectorOpen.get()),
-                    }),
-                  ),
-                );
+      render: (controls, ctx) =>
+        ShellPreview({ theme: resolvePreviewTheme(ctx), width: "100%" }, () =>
+          view((s) => {
+            const globals$ = s.use(
+              writable<Record<string, unknown>>({
+                theme: "auto",
+                bg: "default",
+                dir: "ltr",
+                locale: "en",
               }),
-            ),
-          ),
+            );
+            const viewportWidth$ = s.use(writable<number | null>(768));
+            const copied$ = s.use(writable(false));
+            const status$ = derived(
+              [controls.mounted, controls.errorCount, controls.leakCount],
+              (mounted, errors, leaks) =>
+                makeStatus({
+                  mounted,
+                  errors,
+                  leaks,
+                  tracking: "active",
+                }),
+            );
+            return s.h(
+              "div",
+              { style: { width: derived(controls.width, (w) => `${w}px`), maxWidth: "100%" } },
+              s.h(
+                Toolbar({
+                  toolbar: SAMPLE_TOOLBAR,
+                  getToolContext: makePreviewToolContext(globals$, viewportWidth$, status$),
+                  status$,
+                  inspectorOpen$: controls.inspectorOpen,
+                  copied$,
+                  canvasUrl$: s.use(writable("?canvas=1&stage=button&scene=Playground")),
+                  onCopy: () => copied$.set(!copied$.get()),
+                  onOpenInspector: () => controls.inspectorOpen.set(true),
+                  onToggleInspector: () => controls.inspectorOpen.set(!controls.inspectorOpen.get()),
+                }),
+              ),
+            );
+          }),
         ),
     },
   },

@@ -1,5 +1,5 @@
 import { view } from "@embra/dom";
-import { computed } from "@embra/reactivity";
+import { derived } from "@embra/reactivity";
 import { defineTool, type StageIcon, type StageTool } from "@embra/stage";
 
 export interface ViewportPreset {
@@ -46,10 +46,9 @@ export function viewportTool(options?: ViewportToolOptions): StageTool<undefined
     priority,
     render: (ctx) =>
       view((s) => {
-        const readout$ = computed(() => {
-          const vp = ctx.status$.get().viewport;
-          return vp.width > 0 ? `${vp.width}×${vp.height}` : "—";
-        });
+        const readout$ = derived(ctx.status$, (st) =>
+          st.viewport.width > 0 ? `${st.viewport.width}×${st.viewport.height}` : "—",
+        );
         return s.h(
           "div",
           { className: "toolbar-group" },

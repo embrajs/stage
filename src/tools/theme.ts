@@ -1,6 +1,4 @@
 import type { Disposer } from "@embra/disposable";
-import { listen } from "@embra/dom";
-import { computed } from "@embra/reactivity";
 import { defineTool, type SetupResult, type StageIcon, type StageTool, type ToolCanvasContext } from "@embra/stage";
 
 export type ThemeValue = "light" | "dark";
@@ -218,8 +216,8 @@ export function themeTool(
     initial,
     ...(hasLoad
       ? {
-          reload: (from: string, to: string) => {
-            const prefersDark = Boolean(globalThis.window?.matchMedia?.("(prefers-color-scheme: dark)").matches);
+          reload: (from: string, to: string, reloadCtx) => {
+            const prefersDark = reloadCtx.colorScheme === "dark";
             const prev = resolveConcrete(from, prefersDark);
             const next = resolveConcrete(to, prefersDark);
             return prev?.load !== undefined && prev.load !== next?.load;
@@ -239,56 +237,40 @@ export function themeTool(
         return applyConcrete(entry, ctx);
       }
 
-      const mql = ctx.window.matchMedia?.("(prefers-color-scheme: dark)");
-      let activeTarget = getConcrete(mql?.matches ? entry.dark : entry.light);
+      let activeTarget = getConcrete(ctx.colorScheme$.get() === "dark" ? entry.dark : entry.light);
       let activeDispose: Disposer | undefined = activeTarget ? await applyConcrete(activeTarget, ctx) : undefined;
       let disposed = false;
       let seq = 0;
 
-      const onMediaChange = (e: MediaQueryListEvent): void => {
-        const nextTarget = getConcrete(e.matches ? entry.dark : entry.light);
-        if (nextTarget === activeTarget) return;
-        activeDispose?.();
-        activeDispose = undefined;
-        activeTarget = nextTarget;
-        if (!nextTarget) return;
-        const runSeq = ++seq;
-        void applyConcrete(nextTarget, ctx).then((cleanup) => {
-          if (disposed || runSeq !== seq) {
-            cleanup();
-          } else {
-            activeDispose = cleanup;
-          }
-        });
-      };
+      const unsub = ctx.colorScheme$.subscribe(
+        (scheme) => {
+          const nextTarget = getConcrete(scheme === "dark" ? entry.dark : entry.light);
+          if (nextTarget === activeTarget) return;
+          activeDispose?.();
+          activeDispose = undefined;
+          activeTarget = nextTarget;
+          if (!nextTarget) return;
+          const runSeq = ++seq;
+          void applyConcrete(nextTarget, ctx).then((cleanup) => {
+            if (disposed || runSeq !== seq) {
+              cleanup();
+            } else {
+              activeDispose = cleanup;
+            }
+          });
+        },
+        { sync: true, immediate: false },
+      );
 
-      const unlisten = mql ? listen(mql, "change", onMediaChange) : undefined;
       return () => {
         disposed = true;
         seq += 1;
-        unlisten?.();
+        unsub();
         activeDispose?.();
         activeDispose = undefined;
       };
     },
     render: (ctx) => {
-      if (normalized.length === 2 && normalized[0].id === "light" && normalized[1].id === "dark") {
-        const [lightItem, darkItem] = normalized;
-        const lightIcon = lightItem.icon === undefined ? "sun" : lightItem.icon;
-        const darkIcon = darkItem.icon === undefined ? "moon" : darkItem.icon;
-        const pressed$ = computed(() => ctx.value$.get() === "dark");
-        const title$ = computed(() => `${ariaLabel}: ${ctx.value$.get()}`);
-        const useIcons = lightIcon !== null && darkIcon !== null;
-        return ctx.ui.toggle({
-          pressed$,
-          ...(useIcons
-            ? { icon: computed<StageIcon>(() => (ctx.value$.get() === "dark" ? darkIcon : lightIcon)) }
-            : { label: computed(() => (ctx.value$.get() === "dark" ? darkItem.label : lightItem.label)) }),
-          ariaLabel,
-          title: title$,
-          onToggle: () => ctx.set(ctx.value$.get() === "light" ? "dark" : "light"),
-        });
-      }
       const triggerIcon = options?.icon === undefined ? "eclipse" : options.icon;
       return ctx.ui.select({
         value$: ctx.value$,

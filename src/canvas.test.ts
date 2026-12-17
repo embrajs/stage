@@ -154,6 +154,13 @@ describe("canvas runtime", () => {
 
   it("mounts standalone canvas with setup, tool globals, inherited layout, URL controls, leak detection, and remount", async () => {
     const win = createTestWindow("?canvas=1&stage=button&scene=Playground&g.theme=dark&g.bg=grid&c.label=World");
+    const mqlListeners = new Set<(e: MediaQueryListEvent) => void>();
+    const standaloneMql = {
+      matches: true,
+      addEventListener: (_t: string, fn: (e: MediaQueryListEvent) => void) => mqlListeners.add(fn),
+      removeEventListener: (_t: string, fn: (e: MediaQueryListEvent) => void) => mqlListeners.delete(fn),
+    };
+    (win as unknown as { matchMedia: () => typeof standaloneMql }).matchMedia = () => standaloneMql;
     const target = win.document.createElement("div");
     win.document.body.appendChild(target);
 
@@ -182,6 +189,12 @@ describe("canvas runtime", () => {
 
     const setupFn = vi.fn(async (ctx) => {
       ctx.document.documentElement.setAttribute("data-setup", "yes");
+      expect(ctx.colorScheme$.get()).toBe("dark");
+      for (const fn of mqlListeners) {
+        fn({ matches: false } as MediaQueryListEvent);
+        fn({ matches: true } as MediaQueryListEvent);
+      }
+      expect(ctx.colorScheme$.get()).toBe("dark");
     });
     const styleLoad = vi.fn(async () => {});
     const options: CreateStageOptions = {
@@ -305,6 +318,7 @@ describe("canvas runtime", () => {
     type HandleRef = {
       setControls(p: Record<string, unknown> | null): Promise<StageStatus>;
       setGlobals(v: Readonly<Record<string, unknown>>): Promise<StageStatus>;
+      setColorScheme?(scheme: "light" | "dark"): void;
       status(): Promise<StageStatus>;
     };
     const handleBox: { current: HandleRef | null } = { current: null };
@@ -318,7 +332,11 @@ describe("canvas runtime", () => {
           expect(payload.stageViewport).toBe(375);
           expect(payload.sceneViewport).toEqual({ width: 400, height: 700 });
           handleBox.current = handle;
-          return { controls: { label: "FromShell" }, globals: { theme: "dark", note: "scene-note", passive: "a" } };
+          return {
+            controls: { label: "FromShell" },
+            globals: { theme: "dark", note: "scene-note", passive: "a" },
+            colorScheme: "dark",
+          };
         },
         onControlsFromComponent,
         onStatusChange: (s) => statuses.push(s),
@@ -347,6 +365,7 @@ describe("canvas runtime", () => {
     expect(onControlsFromComponent).toHaveBeenCalledWith({ label: "FromComp" });
 
     // Live setGlobals updates only changed tools, runs previous disposer (capturing throw), and records invalid value
+    handleBox.current?.setColorScheme?.("light");
     await handleBox.current?.setGlobals({ theme: "light", note: "updated", passive: "a" });
     expect(win.document.documentElement.getAttribute("data-theme")).toBe("light");
     expect(win.document.documentElement.getAttribute("data-note")).toBe("updated");

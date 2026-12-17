@@ -456,6 +456,12 @@ a:focus-visible {
 
 .stage-credit-mark svg path {
   fill: currentColor;
+  transition: fill 120ms ease;
+}
+
+.stage-credit:hover .stage-credit-mark svg path,
+.stage-credit:focus-visible .stage-credit-mark svg path {
+  fill: var(--st-accent);
 }
 
 /* Toolbar */
@@ -698,7 +704,7 @@ a:focus-visible {
   -webkit-appearance: none;
   appearance: none;
   height: 28px;
-  padding: 0 var(--space-5) 0 var(--space-2);
+  padding: 0 var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -734,6 +740,10 @@ a:focus-visible {
   .select:open {
     background: var(--st-fill);
     color: var(--st-text);
+  }
+
+  .shell:has(.select:open) .canvas-frame {
+    pointer-events: none;
   }
 
   .select::picker-icon {
@@ -830,14 +840,34 @@ a:focus-visible {
   align-items: center;
   gap: var(--space-1);
   padding: 0 var(--space-2);
+  margin-right: var(--space-1);
   height: 24px;
+  border: 0;
   border-radius: var(--radius-sm);
   background: var(--st-fill);
   color: var(--st-text-secondary);
+  font: inherit;
   font-size: 11px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.status-pill:hover {
+  background: var(--st-fill-hover);
+  color: var(--st-text);
+}
+
+.status-pill[data-tone="fail"] {
+  background: var(--st-error-bg);
+  color: var(--st-error-text);
+}
+
+.status-pill[data-tone="fail"]:hover {
+  background: var(--st-accent-subtle);
+  color: var(--st-error-text);
 }
 
 .status-dot {
@@ -916,7 +946,8 @@ a:focus-visible {
   color-scheme: light;
 }
 
-.canvas-frame[data-dragging="true"] {
+.canvas-frame[data-dragging="true"],
+.shell:has([popover]:popover-open, [popover][data-open]) .canvas-frame {
   pointer-events: none;
 }
 
@@ -1005,6 +1036,12 @@ a:focus-visible {
   line-height: 16px;
 }
 
+.panel-header .btn-icon {
+  width: 24px;
+  padding: 0;
+  margin-right: -5px;
+}
+
 .controls-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -1034,6 +1071,7 @@ a:focus-visible {
 
 .control-row .select {
   width: 100%;
+  padding: 0 var(--space-5) 0 var(--space-2);
   background: var(--st-fill);
   color: var(--st-text);
 }

@@ -1,27 +1,51 @@
-import { each, el, type View, view, when } from "@embra/dom";
-import { computed, type Readable } from "@embra/reactivity";
+import { each, el, match, type View, view, when } from "@embra/dom";
+import { derived, type Readable } from "@embra/reactivity";
 import type { StageStatus } from "../types";
 
 export interface DiagnosticsPanelProps {
   readonly status$: Readable<StageStatus>;
+  readonly onToggleMount: () => void;
 }
 
 export function DiagnosticsPanel(props: DiagnosticsPanelProps): View<HTMLElement> {
   return view((s) => {
-    const errorsCount$ = computed(() => String(props.status$.get().errors.length));
-    const tracking$ = computed(() => props.status$.get().leakTracking ?? "pending");
-    const leaksCount$ = computed(() => {
-      const count = props.status$.get().leakCount;
-      return count === null ? "—" : String(count);
-    });
+    const mounted$ = derived(props.status$, (st) => st.mounted);
+    const mountActionLabel$ = derived(mounted$, (m) => (m ? "Unmount" : "Mount"));
+    const errorsCount$ = derived(props.status$, (st) => String(st.errors.length));
+    const tracking$ = derived(props.status$, (st) => st.leakTracking ?? "pending");
+    const leaksCount$ = derived(props.status$, (st) => (st.leakCount === null ? "—" : String(st.leakCount)));
 
-    const errorsList$ = computed(() => props.status$.get().errors);
-    const leaksList$ = computed(() => props.status$.get().leaks ?? []);
+    const errorsList$ = derived(props.status$, (st) => st.errors);
+    const leaksList$ = derived(props.status$, (st) => st.leaks ?? []);
 
     return s.h(
       "section",
       { className: "panel-section" },
-      el("div", { className: "panel-header" }, el("span", { className: "panel-title" }, "Diagnostics")),
+      s.h(
+        "div",
+        { className: "panel-header" },
+        el("span", { className: "panel-title" }, "Diagnostics"),
+        s.h(
+          "button",
+          {
+            type: "button",
+            className: "btn btn-icon",
+            attrs: {
+              "aria-label": mountActionLabel$,
+              title: derived(mounted$, (m) => (m ? "Unmount scene to check leaks" : "Mount scene")),
+            },
+            on: { click: props.onToggleMount },
+          },
+          s.h(
+            match(mounted$, (_ms, mounted) =>
+              el("span", {
+                className: mounted ? "st-icon i-lucide-box" : "st-icon i-lucide-box-dashed",
+                attrs: { "aria-hidden": "true" },
+              }),
+            ),
+          ),
+        ),
+      ),
       s.h(
         "div",
         { className: "diag-meta" },
@@ -54,11 +78,11 @@ export function DiagnosticsPanel(props: DiagnosticsPanelProps): View<HTMLElement
               { className: "diag-error" },
               es.h(
                 "div",
-                computed(() => `[${err$.get().source}] ${err$.get().message}`),
+                derived(err$, (e) => `[${e.source}] ${e.message}`),
               ),
               es.h(
                 when(
-                  computed(() => Boolean(err$.get().stack)),
+                  derived(err$, (e) => Boolean(e.stack)),
                   (ws) =>
                     ws.h(
                       "details",
@@ -66,7 +90,7 @@ export function DiagnosticsPanel(props: DiagnosticsPanelProps): View<HTMLElement
                       ws.h(
                         "pre",
                         { className: "diag-stack" },
-                        computed(() => err$.get().stack as string),
+                        derived(err$, (e) => e.stack as string),
                       ),
                     ),
                 ),
@@ -84,14 +108,11 @@ export function DiagnosticsPanel(props: DiagnosticsPanelProps): View<HTMLElement
               { className: "diag-error" },
               ls.h(
                 "div",
-                computed(() => {
-                  const l = lk$.get();
-                  return `${l.name ? `${l.name} (${l.kind})` : l.kind} [size=${l.size}]`;
-                }),
+                derived(lk$, (l) => `${l.name ? `${l.name} (${l.kind})` : l.kind} [size=${l.size}]`),
               ),
               ls.h(
                 when(
-                  computed(() => Boolean(lk$.get().createdAt)),
+                  derived(lk$, (l) => Boolean(l.createdAt)),
                   (ws) =>
                     ws.h(
                       "details",
@@ -99,7 +120,7 @@ export function DiagnosticsPanel(props: DiagnosticsPanelProps): View<HTMLElement
                       ws.h(
                         "pre",
                         { className: "diag-stack" },
-                        computed(() => lk$.get().createdAt as string),
+                        derived(lk$, (l) => l.createdAt as string),
                       ),
                     ),
                 ),

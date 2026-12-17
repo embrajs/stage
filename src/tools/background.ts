@@ -1,5 +1,5 @@
 import { el } from "@embra/dom";
-import { computed } from "@embra/reactivity";
+import { derived } from "@embra/reactivity";
 import { defineTool, type StageIcon, type StageTool } from "@embra/stage";
 
 export type BackgroundPresetId = "default" | "light" | "dark" | "grid";
@@ -122,8 +122,8 @@ export function backgroundTool(
         const [offItem, onItem] = normalized;
         const toggleIcon =
           onItem.icon !== undefined ? onItem.icon : options?.icon !== undefined ? options.icon : "grid";
-        const pressed$ = computed(() => ctx.value$.get() === onItem.id);
-        const title$ = computed(() => `${ariaLabel}: ${pressed$.get() ? onItem.label : offItem.label}`);
+        const pressed$ = derived(ctx.value$, (v) => v === onItem.id);
+        const title$ = derived(pressed$, (pressed) => `${ariaLabel}: ${pressed ? onItem.label : offItem.label}`);
         return ctx.ui.toggle({
           pressed$,
           ...(toggleIcon !== null ? { icon: toggleIcon } : { label: onItem.label }),
