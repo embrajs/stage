@@ -1,4 +1,4 @@
-import { bindValue, each, el, type View, type ViewScope, view, when } from "@embra/dom";
+import { bindValue, each, el, match, type View, type ViewScope, view, when } from "@embra/dom";
 import { computed, derived, type Readable, type Writable, writable } from "@embra/reactivity";
 import logoSvg from "../../assets/logo.svg?raw";
 import type { StageBrandConfig } from "../types";
@@ -132,6 +132,7 @@ interface SearchResultItem {
   readonly sceneName: string | null;
   readonly label: string;
   readonly path: string;
+  readonly query: string;
   readonly rank: number;
 }
 
@@ -158,6 +159,7 @@ function buildSearchResults(
         sceneName: null,
         label: stageLabel,
         path: folderPath || entry.id,
+        query,
         rank: labelIdx === 0 ? 0 : labelIdx > 0 ? 1 : 2,
       });
     }
@@ -173,6 +175,7 @@ function buildSearchResults(
           sceneName: scene,
           label: scene,
           path: fullStagePath,
+          query,
           rank: sceneIdx === 0 ? 0 : 1,
         });
       }
@@ -182,23 +185,26 @@ function buildSearchResults(
   return results;
 }
 
-function renderHighlightedText(container: HTMLElement, text: string, query: string): void {
-  container.textContent = "";
-  const lower = text.toLowerCase();
-  const len = query.length;
-  let pos = 0;
-  let idx = lower.indexOf(query, pos);
-  while (idx !== -1) {
-    if (idx > pos) {
-      container.append(text.slice(pos, idx));
+function HighlightedText(source$: Readable<{ readonly text: string; readonly query: string }>) {
+  return match(source$, (_ms, { text, query }) => {
+    const frag = document.createDocumentFragment();
+    const lower = text.toLowerCase();
+    const len = query.length;
+    let pos = 0;
+    let idx = lower.indexOf(query, pos);
+    while (idx !== -1) {
+      if (idx > pos) {
+        frag.append(text.slice(pos, idx));
+      }
+      frag.append(el("mark", { className: "search-mark" }, text.slice(idx, idx + len)));
+      pos = idx + len;
+      idx = lower.indexOf(query, pos);
     }
-    container.append(el("mark", { className: "search-mark" }, text.slice(idx, idx + len)));
-    pos = idx + len;
-    idx = lower.indexOf(query, pos);
-  }
-  if (pos < text.length) {
-    container.append(text.slice(pos));
-  }
+    if (pos < text.length) {
+      frag.append(text.slice(pos));
+    }
+    return frag;
+  });
 }
 
 export function Sidebar(props: SidebarProps): View<HTMLElement> {
@@ -225,7 +231,7 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
 
     const normalizedQuery$ = derived(props.filterQuery$, (q) => q.trim().toLowerCase());
     const isFiltering$ = derived(normalizedQuery$, (q) => q.length > 0);
-    const hideClearBtn$ = derived(props.filterQuery$, (q) => q.length === 0);
+    const hasFilterText$ = derived(props.filterQuery$, (q) => q.length > 0);
 
     const tree$ = derived(props.metaMap$, (metaMap) => buildFolderTree(props.entries, metaMap));
     const rootStages$ = derived(tree$, (t) => t.rootStages);
@@ -234,7 +240,10 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
     const searchResults$ = derived([normalizedQuery$, props.metaMap$], (query, metaMap) =>
       query ? buildSearchResults(props.entries, metaMap, query) : [],
     );
-    const hasSearchResults$ = derived(searchResults$, (items) => items.length > 0);
+    const searchPanelMode$ = computed<"idle" | "results" | "empty">(() => {
+      if (!isFiltering$.get()) return "idle";
+      return searchResults$.get().length > 0 ? "results" : "empty";
+    });
 
     const renderStageNode = (item$: Readable<TreeStageItem>) =>
       view((ns) => {
@@ -358,10 +367,8 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
 
     const renderSearchResult = (rs: ViewScope, item$: Readable<SearchResultItem>) => {
       const initial = item$.peek();
-      const label$ = derived(item$, (item) => item.label);
-      const path$ = derived(item$, (item) => item.path);
-      const labelQuery$ = derived([label$, normalizedQuery$], (text, query) => ({ text, query }));
-      const pathQuery$ = derived([path$, normalizedQuery$], (text, query) => ({ text, query }));
+      const labelHighlight$ = derived(item$, (item) => ({ text: item.label, query: item.query }));
+      const pathHighlight$ = derived(item$, (item) => ({ text: item.path, query: item.query }));
       const isActive$ = computed(() => {
         const cur = item$.get();
         if (props.activeStageId$.get() !== cur.stageId) return false;
@@ -389,18 +396,8 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
         rs.h(
           "span",
           { className: "search-result-body" },
-          rs.h("span", {
-            className: "search-result-label",
-            setup: (node, owner) => {
-              owner.use(labelQuery$.subscribe(({ text, query }) => renderHighlightedText(node, text, query)));
-            },
-          }),
-          rs.h("span", {
-            className: "search-result-path",
-            setup: (node, owner) => {
-              owner.use(pathQuery$.subscribe(({ text, query }) => renderHighlightedText(node, text, query)));
-            },
-          }),
+          rs.h("span", { className: "search-result-label" }, rs.h(HighlightedText(labelHighlight$))),
+          rs.h("span", { className: "search-result-path" }, rs.h(HighlightedText(pathHighlight$))),
         ),
       );
     };
@@ -523,20 +520,23 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
         ),
         filterInput,
         s.h(
-          "button",
-          {
-            type: "button",
-            className: "search-clear",
-            hidden: hideClearBtn$,
-            attrs: { "aria-label": "Clear filter", title: "Clear filter" },
-            on: {
-              click: () => {
-                props.filterQuery$.set("");
-                filterInput.focus();
+          when(hasFilterText$, (ws) =>
+            ws.h(
+              "button",
+              {
+                type: "button",
+                className: "search-clear",
+                attrs: { "aria-label": "Clear filter", title: "Clear filter" },
+                on: {
+                  click: () => {
+                    props.filterQuery$.set("");
+                    filterInput.focus();
+                  },
+                },
               },
-            },
-          },
-          el("span", { className: "st-icon i-lucide-x", attrs: { "aria-hidden": "true" } }),
+              el("span", { className: "st-icon i-lucide-x", attrs: { "aria-hidden": "true" } }),
+            ),
+          ),
         ),
       ),
       s.h(
@@ -555,20 +555,19 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
           s.h(each(folders$, (folder) => folder.key, renderFolder)),
         ),
         s.h(
-          when(isFiltering$, (ws) =>
-            ws.h(
-              when(
-                hasSearchResults$,
-                (rs) =>
-                  rs.h(
-                    "div",
-                    { className: "search-results" },
-                    rs.h(each(searchResults$, (item) => item.key, renderSearchResult)),
-                  ),
-                () => el("p", { className: "tree-empty" }, "No matching stages"),
-              ),
-            ),
-          ),
+          match(searchPanelMode$, (ms, mode) => {
+            if (mode === "results") {
+              return ms.h(
+                "div",
+                { className: "search-results" },
+                ms.h(each(searchResults$, (item) => item.key, renderSearchResult)),
+              );
+            }
+            if (mode === "empty") {
+              return el("p", { className: "tree-empty" }, "No matching stages");
+            }
+            return null;
+          }),
         ),
       ),
       footerEl,

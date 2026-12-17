@@ -525,8 +525,7 @@ describe("shell UI & createStageApp", () => {
     expect(shadow.querySelectorAll(".tree-scene-btn")).toHaveLength(0);
 
     const filterInput = shadow.querySelector('input[aria-label="Filter stages"]') as HTMLInputElement;
-    const clearBtn = shadow.querySelector(".search-clear") as HTMLButtonElement;
-    expect(clearBtn.hidden).toBe(true);
+    expect(shadow.querySelector(".search-clear")).toBeNull();
     // Escape on empty query is a no-op
     filterInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(filterInput.value).toBe("");
@@ -536,7 +535,7 @@ describe("shell UI & createStageApp", () => {
     filterInput.dispatchEvent(new Event("input"));
     flush();
     expect(treeList.hidden).toBe(true);
-    expect(clearBtn.hidden).toBe(false);
+    expect(shadow.querySelector(".search-clear")).not.toBeNull();
     const disabledResults = Array.from(shadow.querySelectorAll(".search-result-btn")) as HTMLButtonElement[];
     expect(disabledResults).toHaveLength(1);
     expect(disabledResults[0].getAttribute("data-kind")).toBe("scene");
@@ -596,7 +595,7 @@ describe("shell UI & createStageApp", () => {
     flush();
     expect(filterInput.value).toBe("");
     expect(treeList.hidden).toBe(false);
-    expect(clearBtn.hidden).toBe(true);
+    expect(shadow.querySelector(".search-clear")).toBeNull();
     expect(initialButtonBtn.getAttribute("data-open")).toBe("false");
 
     // Clear button clears search and focuses input
@@ -604,7 +603,7 @@ describe("shell UI & createStageApp", () => {
     filterInput.dispatchEvent(new Event("input"));
     flush();
     expect(shadow.querySelectorAll(".search-result-btn")).toHaveLength(1);
-    clearBtn.click();
+    (shadow.querySelector(".search-clear") as HTMLButtonElement).click();
     flush();
     expect(filterInput.value).toBe("");
     expect(treeList.hidden).toBe(false);
