@@ -263,9 +263,9 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
               type: "button",
               className: "tree-stage-btn",
               attrs: {
-                "data-active": derived(isActive$, (v) => (v ? "true" : "false")),
-                "data-has-scenes": derived(hasScenes$, (v) => (v ? "true" : "false")),
-                "data-open": derived(isOpen$, (v) => (v ? "true" : "false")),
+                "data-active": derived(isActive$, String),
+                "data-has-scenes": derived(hasScenes$, String),
+                "data-open": derived(isOpen$, String),
               },
               on: {
                 click: () => {
@@ -310,10 +310,10 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
                           className: "tree-scene-btn",
                           attrs: {
                             "data-active": computed(() =>
-                              props.activeStageId$.get() === entry.id &&
-                              props.activeSceneName$.get() === sceneName$.get()
-                                ? "true"
-                                : "false",
+                              String(
+                                props.activeStageId$.get() === entry.id &&
+                                  props.activeSceneName$.get() === sceneName$.get(),
+                              ),
                             ),
                           },
                           on: { click: () => props.onSelectStage(entry.id, sceneName$.get()) },
@@ -383,7 +383,7 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
           className: "search-result-btn",
           attrs: {
             "data-kind": initial.kind,
-            "data-active": derived(isActive$, (v) => (v ? "true" : "false")),
+            "data-active": derived(isActive$, String),
           },
           on: {
             click: () => {
@@ -429,7 +429,7 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
                 attrs: {
                   title: item.label,
                   "aria-label": item.label,
-                  "data-active": derived(props.shellThemeMode$, (mode) => (mode === item.mode ? "true" : "false")),
+                  "data-active": derived(props.shellThemeMode$, (mode) => String(mode === item.mode)),
                 },
                 on: { click: () => props.onSelectShellThemeMode(item.mode) },
               },
@@ -441,7 +441,7 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
     );
 
     const footerEl = s.h("footer", { className: "sidebar-footer" });
-    const settingsOpenStr$ = derived(settingsOpen$, (open) => (open ? "true" : "false"));
+    const settingsOpenStr$ = derived(settingsOpen$, String);
     const settingsBtn = s.h(
       "button",
       {

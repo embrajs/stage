@@ -161,7 +161,7 @@ export function Toolbar(props: ToolbarProps): View<HTMLElement> {
       ...popoverRows,
     );
 
-    const overflowOpenStr$ = derived(overflowOpen$, (open) => (open ? "true" : "false"));
+    const overflowOpenStr$ = derived(overflowOpen$, String);
     const overflowBtn = s.h(
       "button",
       {
@@ -266,7 +266,7 @@ export function Toolbar(props: ToolbarProps): View<HTMLElement> {
           attrs: {
             "aria-label": "Toggle inspector",
             title: "Toggle inspector",
-            "data-active": derived(props.inspectorOpen$, (open) => (open ? "true" : "false")),
+            "data-active": derived(props.inspectorOpen$, String),
           },
           on: { click: props.onToggleInspector },
         },

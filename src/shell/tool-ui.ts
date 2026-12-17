@@ -75,9 +75,9 @@ function isReadableValue<T>(value: T | Readable<T>): value is Readable<T> {
 
 function toActiveAttr(active: boolean | Readable<boolean>): string | Readable<string> {
   if (isReadableValue(active)) {
-    return derived(active, (a) => (a ? "true" : "false"));
+    return derived(active, String);
   }
-  return active ? "true" : "false";
+  return String(active);
 }
 
 function resolveIconOnly(
@@ -151,7 +151,7 @@ function renderSegmentedPills<T>(s: ViewScope, props: ToolSegmentedProps<T>): HT
           className: "btn",
           attrs: {
             ...(opt.title !== undefined ? { title: opt.title } : {}),
-            "data-active": derived(props.value$, (v) => (Object.is(v, opt.value) ? "true" : "false")),
+            "data-active": derived(props.value$, (v) => String(Object.is(v, opt.value))),
           },
           on: { click: () => props.onChange(opt.value) },
         },
@@ -220,7 +220,7 @@ export function createToolUi(): ToolUi {
 
     toggle(props: ToolToggleProps): View<HTMLButtonElement> {
       return view((s) => {
-        const pressedStr$ = derived(props.pressed$, (p) => (p ? "true" : "false"));
+        const pressedStr$ = derived(props.pressed$, String);
         return renderButtonBase(s, {
           icon: props.icon,
           label: props.label,
@@ -270,7 +270,7 @@ export function createToolUi(): ToolUi {
           {
             className: "select-wrap",
             attrs: isReadableValue(hasLeadingIcon$)
-              ? { "data-has-icon": derived(hasLeadingIcon$, (has) => (has ? "true" : "false")) }
+              ? { "data-has-icon": derived(hasLeadingIcon$, String) }
               : hasLeadingIcon$
                 ? { "data-has-icon": "true" }
                 : undefined,

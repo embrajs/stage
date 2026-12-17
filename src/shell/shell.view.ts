@@ -23,7 +23,7 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
       title: "Stage Canvas",
       attrs: {
         src: store.iframeSrc$,
-        "data-dragging": derived(dragging$, (d) => (d ? "true" : "false")),
+        "data-dragging": derived(dragging$, String),
       },
       style: {
         width: derived(store.viewportWidth$, (w) => (w !== null ? `${w}px` : "100%")),
@@ -101,7 +101,7 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
         "main",
         {
           className: "canvas-area",
-          attrs: { "data-full": derived(store.viewportWidth$, (w) => (w === null ? "true" : "false")) },
+          attrs: { "data-full": derived(store.viewportWidth$, (w) => String(w === null)) },
         },
         s.h("div", { className: "frame-shell" }, iframe, resizeHandle),
       ),
