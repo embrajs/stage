@@ -11,15 +11,16 @@ import {
 import { backgroundTool, dirTool, localeTool, themeTool, viewportTool } from "@embra/stage/tools";
 import { createToolUi } from "../../src/shell/tool-ui";
 import { Toolbar } from "../../src/shell/toolbar.view";
-import { ShellPreview } from "./preview-host.view";
+import { resolvePreviewTheme, ShellPreview } from "./preview-host.view";
 
 const SAMPLE_TOOLBAR: ToolbarConfig = {
   start: [
     [
       themeTool([
-        { id: "light", label: "Light" },
-        { id: "dark", label: "Dark" },
-        { id: "unstyled", label: "Unstyled" },
+        { id: "auto", label: "Auto", icon: "eclipse", light: "light", dark: "dark" },
+        { id: "light", label: "Light", icon: "sun" },
+        { id: "dark", label: "Dark", icon: "moon" },
+        { id: "unstyled", label: "Unstyled", icon: "ban" },
       ]),
       backgroundTool([
         { id: "default", label: "Default" },
@@ -135,46 +136,48 @@ export default defineStage({
         inspectorOpen: ctrl.bool(true),
       },
       render: (controls, { globals$: stageGlobals$ }) =>
-        ShellPreview(
-          { theme: computed(() => (stageGlobals$.get().theme === "dark" ? "dark" : "light")), width: "100%" },
-          () =>
-            view((s) => {
-              const globals$ = s.use(
-                writable<Record<string, unknown>>({
-                  theme: "light",
-                  bg: "default",
-                  dir: "ltr",
-                  locale: "en",
-                }),
-              );
-              const viewportWidth$ = s.use(writable<number | null>(768));
-              const copied$ = s.use(writable(false));
-              const status$ = computed<StageStatus>(() =>
-                makeStatus({
-                  mounted: controls.mounted.get(),
-                  errors: controls.errorCount.get(),
-                  leaks: controls.leakCount.get(),
-                  tracking: "active",
-                }),
-              );
-              return s.h(
-                "div",
-                { style: { width: computed(() => `${controls.width.get()}px`), maxWidth: "100%" } },
-                s.h(
-                  Toolbar({
-                    toolbar: SAMPLE_TOOLBAR,
-                    getToolContext: makePreviewToolContext(globals$, viewportWidth$, status$),
-                    status$,
-                    inspectorOpen$: controls.inspectorOpen,
-                    copied$,
-                    canvasUrl$: s.use(writable("?canvas=1&stage=button&scene=Playground")),
-                    onToggleMount: () => controls.mounted.set(!controls.mounted.get()),
-                    onCopy: () => copied$.set(!copied$.get()),
-                    onToggleInspector: () => controls.inspectorOpen.set(!controls.inspectorOpen.get()),
+        view((outer) =>
+          outer.h(
+            ShellPreview({ theme: resolvePreviewTheme(stageGlobals$, outer), width: "100%" }, () =>
+              view((s) => {
+                const globals$ = s.use(
+                  writable<Record<string, unknown>>({
+                    theme: "auto",
+                    bg: "default",
+                    dir: "ltr",
+                    locale: "en",
                   }),
-                ),
-              );
-            }),
+                );
+                const viewportWidth$ = s.use(writable<number | null>(768));
+                const copied$ = s.use(writable(false));
+                const status$ = computed<StageStatus>(() =>
+                  makeStatus({
+                    mounted: controls.mounted.get(),
+                    errors: controls.errorCount.get(),
+                    leaks: controls.leakCount.get(),
+                    tracking: "active",
+                  }),
+                );
+                return s.h(
+                  "div",
+                  { style: { width: computed(() => `${controls.width.get()}px`), maxWidth: "100%" } },
+                  s.h(
+                    Toolbar({
+                      toolbar: SAMPLE_TOOLBAR,
+                      getToolContext: makePreviewToolContext(globals$, viewportWidth$, status$),
+                      status$,
+                      inspectorOpen$: controls.inspectorOpen,
+                      copied$,
+                      canvasUrl$: s.use(writable("?canvas=1&stage=button&scene=Playground")),
+                      onToggleMount: () => controls.mounted.set(!controls.mounted.get()),
+                      onCopy: () => copied$.set(!copied$.get()),
+                      onToggleInspector: () => controls.inspectorOpen.set(!controls.inspectorOpen.get()),
+                    }),
+                  ),
+                );
+              }),
+            ),
+          ),
         ),
     },
   },

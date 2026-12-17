@@ -23,9 +23,10 @@ createStage({
     start: [
       [
         themeTool([
-          { id: "light", label: "Light", load: loadTheme },
-          { id: "dark", label: "Dark", load: loadTheme },
-          { id: "unstyled", label: "Unstyled" },
+          { id: "auto", label: "Auto", icon: "eclipse", light: "light", dark: "dark" },
+          { id: "light", label: "Light", icon: "sun", load: loadTheme },
+          { id: "dark", label: "Dark", icon: "moon", load: loadTheme },
+          { id: "unstyled", label: "Unstyled", icon: "ban" },
         ]),
         backgroundTool([
           { id: "default", label: "Default" },

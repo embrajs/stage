@@ -318,9 +318,41 @@ describe("shell UI & createStage", () => {
     ctrlSelect.value = "2"; // "lg"
     ctrlSelect.dispatchEvent(new Event("change"));
 
-    // Sidebar footer controls: Shell theme only (system/light/dark)
-    expect(shadow.querySelector(".sidebar-footer")).not.toBeNull();
+    // Sidebar brand header & footer: fixed @embra/stage credit + Settings popover with Shell theme
+    expect(shadow.querySelector(".brand-title")?.textContent).toBe("Embra Stages");
+    expect(shadow.querySelector(".brand-mark svg")).not.toBeNull();
+    const stageCredit = shadow.querySelector(".sidebar-footer a.stage-credit") as HTMLAnchorElement | null;
+    expect(stageCredit?.textContent).toContain("embrajs/stage");
+    expect(stageCredit?.getAttribute("href")).toBe("https://github.com/embrajs/stage");
     expect(shadow.querySelector('select[aria-label="Canvas backdrop"]')).toBeNull();
+
+    const settingsBtn = shadow.querySelector('button[aria-label="Settings"]') as HTMLButtonElement;
+    const settingsMenu = shadow.querySelector(".sidebar-settings-menu") as HTMLElement;
+    expect(settingsBtn.getAttribute("aria-expanded")).toBe("false");
+    settingsBtn.click();
+    flush();
+    expect(settingsBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(settingsMenu.hasAttribute("data-open")).toBe(true);
+    settingsBtn.click();
+    flush();
+    expect(settingsBtn.getAttribute("aria-expanded")).toBe("false");
+
+    // Native popover API branch & toggle event sync (with live defaultView)
+    const togglePopoverSpy = vi.fn();
+    (settingsMenu as HTMLElement & { togglePopover?: () => void }).togglePopover = togglePopoverSpy;
+    vi.spyOn(settingsBtn.ownerDocument, "defaultView", "get").mockReturnValueOnce(window);
+    settingsBtn.click();
+    expect(togglePopoverSpy).toHaveBeenCalledTimes(1);
+    const openEvt = new Event("toggle");
+    Object.defineProperty(openEvt, "newState", { value: "open" });
+    settingsMenu.dispatchEvent(openEvt);
+    flush();
+    expect(settingsBtn.getAttribute("aria-expanded")).toBe("true");
+    const closeEvt = new Event("toggle");
+    Object.defineProperty(closeEvt, "newState", { value: "closed" });
+    settingsMenu.dispatchEvent(closeEvt);
+    flush();
+    expect(settingsBtn.getAttribute("aria-expanded")).toBe("false");
 
     // System prefers-color-scheme updates shellTheme when mode is "system"
     mql.trigger(true);
@@ -670,6 +702,47 @@ describe("shell UI & createStage", () => {
     ) as HTMLButtonElement | null;
     darkBtn?.click();
     throwApi.dispose();
+
+    // Custom brand variants: string logo URL + href, Node logo, factory logo, and logo: null
+    const brandCases = [
+      {
+        brand: { title: "Acme UI", logo: "/acme.svg", href: "https://example.com" },
+        assert: (root: ShadowRoot) => {
+          const link = root.querySelector("a.brand") as HTMLAnchorElement | null;
+          expect(link?.getAttribute("href")).toBe("https://example.com");
+          expect(root.querySelector(".brand-title")?.textContent).toBe("Acme UI");
+          expect(root.querySelector("img.brand-logo")?.getAttribute("src")).toBe("/acme.svg");
+        },
+      },
+      {
+        brand: { title: "Node Brand", logo: document.createElement("i") },
+        assert: (root: ShadowRoot) => {
+          expect(root.querySelector(".brand-mark i")).not.toBeNull();
+        },
+      },
+      {
+        brand: { title: "Factory Brand", logo: () => document.createElement("b") },
+        assert: (root: ShadowRoot) => {
+          expect(root.querySelector(".brand-mark b")).not.toBeNull();
+        },
+      },
+      {
+        brand: { title: "Text Only", logo: null },
+        assert: (root: ShadowRoot) => {
+          expect(root.querySelector(".brand-mark")).toBeNull();
+          expect(root.querySelector(".brand-title")?.textContent).toBe("Text Only");
+        },
+      },
+    ];
+    for (const c of brandCases) {
+      const bWin = createShellWindow();
+      const bApi = (await createStage({ target: bWin.target, brand: c.brand, stages: {} }, bWin.win)) as Awaited<
+        ReturnType<typeof createStage>
+      > & { dispose(): void };
+      if (!bWin.target.shadowRoot) throw new Error("Expected shadowRoot");
+      c.assert(bWin.target.shadowRoot);
+      bApi.dispose();
+    }
 
     // 3. Empty catalog & no clipboard & no matchMedia
     const { win, target } = createShellWindow();

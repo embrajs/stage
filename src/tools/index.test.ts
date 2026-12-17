@@ -1,4 +1,4 @@
-import { isView, mount } from "@embra/dom";
+import { isView, mount, view } from "@embra/dom";
 import { flush, writable } from "@embra/reactivity";
 import { describe, expect, it, vi } from "vitest";
 import { createToolUi } from "../shell/tool-ui";
@@ -173,13 +173,143 @@ describe("@embra/stage/tools", () => {
     expect(v3.get()).toBe("unstyled");
     stop3();
 
-    // attr: null + colorScheme: false
+    // attr: null + colorScheme: false (also renders 2-item string list toggle using default sun/moon icons)
     const noAttrTool = themeTool(["light", "dark"] as const, { attr: null, colorScheme: false });
     const canvas3 = makeCanvasCtx();
     const cNoAttr = await noAttrTool.apply?.("dark", canvas3);
     expect(canvas3.document.documentElement.getAttribute("data-theme")).toBeNull();
     expect(canvas3.document.documentElement.style.colorScheme).toBe("");
     if (typeof cNoAttr === "function") cNoAttr();
+    const { ctx: naCtx } = makeShellCtx<"light" | "dark">("light");
+    const naHost = document.createElement("div");
+    const naStop = mount(naHost, noAttrTool.render(naCtx));
+    expect(naHost.querySelector(".i-lucide-sun")).not.toBeNull();
+    naStop();
+
+    // Custom 2-option light/dark toggle with icon: null falls back to text label + custom multi-list stays text-only unless icon is given
+    const textToggle = themeTool([
+      { id: "light", label: "Day", icon: null },
+      { id: "dark", label: "Night", icon: null },
+    ]);
+    const { ctx: ttCtx, value$: ttVal } = makeShellCtx<"light" | "dark">("light");
+    const ttHost = document.createElement("div");
+    const ttStop = mount(ttHost, textToggle.render(ttCtx));
+    expect(ttHost.querySelector("button")?.textContent).toBe("Day");
+    ttVal.set("dark");
+    flush();
+    expect(ttHost.querySelector("button")?.textContent).toBe("Night");
+    ttStop();
+
+    const plainThemes = themeTool(["ocean", "forest", "desert"] as const, { icon: null });
+    const { ctx: ptCtx } = makeShellCtx<"ocean" | "forest" | "desert">("ocean");
+    const ptHost = document.createElement("div");
+    const ptStop = mount(ptHost, plainThemes.render(ptCtx));
+    expect(ptHost.querySelector(".select-icon")).toBeNull();
+    expect(ptHost.querySelector(".select-option-icon")).toBeNull();
+    ptStop();
+
+    // Auto theme delegation: shorthand themeTool({ auto: true }) + explicit auto item + live matchMedia + smart reload
+    const autoDefault = themeTool({ auto: true });
+    expect(autoDefault.initial).toBe("auto");
+    expect(autoDefault.parse?.("auto")).toEqual({ ok: true, value: "auto" });
+    const { ctx: aCtx } = makeShellCtx<"light" | "dark" | "auto">("auto");
+    const aHost = document.createElement("div");
+    const aStop = mount(aHost, autoDefault.render(aCtx));
+    expect(aHost.querySelector("optgroup legend")?.textContent).toBe("Theme");
+    expect(aHost.querySelector(".select-icon .i-lucide-eclipse")).not.toBeNull();
+    aStop();
+
+    let resolveSlowLoad!: () => void;
+    const slowLoad = vi.fn(
+      () =>
+        new Promise<void>((res) => {
+          resolveSlowLoad = res;
+        }),
+    );
+    const sharedLoad = vi.fn(async () => {});
+    const autoWithLoad = themeTool([
+      { id: "auto", light: "day", dark: "night", icon: document.createElement("i") },
+      { id: "day", label: "Day", load: sharedLoad, colorScheme: "light", icon: "<svg viewBox='0 0 16 16'></svg>" },
+      { id: "night", label: "Night", load: sharedLoad, colorScheme: "dark", icon: "/night.svg" },
+      { id: "slow-dark", label: "Slow Dark", load: slowLoad },
+      { id: "slow-auto", label: "Slow Auto", light: "day", dark: "slow-dark" },
+      { id: "broken-auto", label: "Broken Auto", light: "day", dark: "auto" },
+      { id: "unstyled", label: "Unstyled" },
+    ] as const);
+    const { ctx: alCtx } = makeShellCtx("auto");
+    const alHost = document.createElement("div");
+    const alStop = mount(alHost, autoWithLoad.render(alCtx as never));
+    expect(alHost.querySelector(".select-icon i")).not.toBeNull();
+    expect(alHost.querySelector("option .st-icon-raw svg")).not.toBeNull();
+    expect(alHost.querySelector('option img.st-icon-img[src="/night.svg"]')).not.toBeNull();
+    expect(alHost.querySelectorAll("option .select-option-icon")).toHaveLength(3);
+    alStop();
+
+    const autoReload = autoWithLoad.reload as (from: string, to: string) => boolean;
+    expect(autoReload("auto", "day")).toBe(false);
+    expect(autoReload("auto", "night")).toBe(false);
+    expect(autoReload("auto", "unstyled")).toBe(true);
+    expect(autoReload("unstyled", "auto")).toBe(false);
+    expect(autoReload("missing", "auto")).toBe(false);
+    const origMatchMedia = window.matchMedia;
+    (window as unknown as { matchMedia: () => { matches: boolean } }).matchMedia = () => ({ matches: true });
+    expect(autoReload("auto", "night")).toBe(false);
+    (window as unknown as { matchMedia: typeof origMatchMedia }).matchMedia = origMatchMedia;
+
+    // Mock matchMedia on canvas window to test light -> dark -> same -> light live transitions
+    const listeners = new Set<(e: MediaQueryListEvent) => void>();
+    const mql = {
+      matches: true,
+      addEventListener: (_type: string, fn: (e: MediaQueryListEvent) => void) => listeners.add(fn),
+      removeEventListener: (_type: string, fn: (e: MediaQueryListEvent) => void) => listeners.delete(fn),
+    };
+    const triggerMql = (matches: boolean) => {
+      mql.matches = matches;
+      for (const fn of listeners) {
+        fn({ matches } as MediaQueryListEvent);
+      }
+    };
+    const canvas4 = makeCanvasCtx();
+    (canvas4.window as unknown as { matchMedia: () => typeof mql }).matchMedia = () => mql;
+
+    // Initial matches: true -> delegates to "night"
+    const disposeAuto = await autoWithLoad.apply?.("auto", canvas4);
+    expect(canvas4.document.documentElement.getAttribute("data-theme")).toBe("night");
+
+    // Same matches event -> no-op
+    triggerMql(true);
+    // Flip to light -> delegates to "day"
+    triggerMql(false);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(canvas4.document.documentElement.getAttribute("data-theme")).toBe("day");
+    if (typeof disposeAuto === "function") disposeAuto();
+    expect(canvas4.document.documentElement.getAttribute("data-theme")).toBeNull();
+    expect(listeners.size).toBe(0);
+
+    // Disposing while async delegated apply is still in-flight cleans up stale result cleanly
+    mql.matches = false;
+    const disposeSlow = await autoWithLoad.apply?.("slow-auto", canvas4);
+    expect(canvas4.document.documentElement.getAttribute("data-theme")).toBe("day");
+    triggerMql(true); // starts async slow-dark apply
+    if (typeof disposeSlow === "function") disposeSlow(); // dispose before slowLoad resolves
+    resolveSlowLoad();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(canvas4.document.documentElement.getAttribute("data-theme")).toBeNull();
+
+    // Missing/non-concrete auto targets & window without matchMedia handled safely
+    mql.matches = false;
+    const disposeBroken = await autoWithLoad.apply?.("broken-auto", canvas4);
+    expect(canvas4.document.documentElement.getAttribute("data-theme")).toBe("day");
+    triggerMql(true); // points to "auto" (non-concrete) -> clears active & safely returns
+    expect(canvas4.document.documentElement.getAttribute("data-theme")).toBeNull();
+    if (typeof disposeBroken === "function") disposeBroken();
+    const disposeBrokenDark = await autoWithLoad.apply?.("broken-auto", canvas4);
+    if (typeof disposeBrokenDark === "function") disposeBrokenDark();
+
+    const canvasNoMql = makeCanvasCtx();
+    const disposeNoMql = await autoWithLoad.apply?.("auto", canvasNoMql);
+    expect(canvasNoMql.document.documentElement.getAttribute("data-theme")).toBe("day");
+    if (typeof disposeNoMql === "function") disposeNoMql();
   });
 
   it("backgroundTool supports default select presets, solid colors, checkerboard grid, 2-item grid toggle, and cleanup", async () => {
@@ -212,16 +342,59 @@ describe("@embra/stage/tools", () => {
     if (typeof disposeGrid === "function") disposeGrid();
     expect(canvas.document.body.style.backgroundImage).toBe("");
 
-    // Default 4-preset renders select
+    // Default 4-preset renders select with heading, swatches & icons + custom option icon
     const { ctx, value$ } = makeShellCtx<"default" | "light" | "dark" | "grid">("default");
     const host = document.createElement("div");
     const stop = mount(host, tool.render(ctx));
     const sel = host.querySelector("select") as HTMLSelectElement;
     expect(sel.getAttribute("aria-label")).toBe("Background");
+    expect(host.querySelector("optgroup legend")?.textContent).toBe("Background");
+    expect(host.querySelector(".select-swatch")).not.toBeNull();
     sel.value = "grid";
     sel.dispatchEvent(new Event("change"));
     expect(value$.get()).toBe("grid");
     stop();
+
+    const customBgIcon = backgroundTool(
+      [
+        { id: "a", label: "A", icon: () => document.createElement("em") },
+        { id: "b", label: "B", value: "#eee" },
+      ],
+      { icon: null },
+    );
+    const { ctx: cbCtx, value$: cbVal } = makeShellCtx<"a" | "b">("a");
+    const cbHost = document.createElement("div");
+    const cbStop = mount(cbHost, customBgIcon.render(cbCtx));
+    expect(cbHost.querySelector(".select-icon em")).not.toBeNull();
+    expect(cbHost.querySelector(".select-wrap")?.getAttribute("data-has-icon")).toBe("true");
+    cbVal.set("b");
+    flush();
+    expect(cbHost.querySelector(".select-wrap")?.getAttribute("data-has-icon")).toBe("false");
+    cbStop();
+
+    // 2-item grid toggle with custom icon & null text fallback
+    const gridNoIcon = backgroundTool(
+      [
+        { id: "default", label: "Default" },
+        { id: "grid", label: "Grid", grid: true },
+      ],
+      { icon: null },
+    );
+    const { ctx: gniCtx } = makeShellCtx<"default" | "grid">("default");
+    const gniHost = document.createElement("div");
+    const gniStop = mount(gniHost, gridNoIcon.render(gniCtx));
+    expect(gniHost.querySelector("button")?.textContent).toBe("Grid");
+    gniStop();
+
+    const gridCustomIcon = backgroundTool([
+      { id: "default", label: "Default" },
+      { id: "grid", label: "Grid", grid: true, icon: "swatch" },
+    ]);
+    const { ctx: gciCtx } = makeShellCtx<"default" | "grid">("default");
+    const gciHost = document.createElement("div");
+    const gciStop = mount(gciHost, gridCustomIcon.render(gciCtx));
+    expect(gciHost.querySelector(".i-lucide-swatch-book")).not.toBeNull();
+    gciStop();
 
     // 2-item default/grid config renders crisp icon toggle + supports custom grid base color & size
     const gridOnly = backgroundTool(
@@ -331,10 +504,82 @@ describe("@embra/stage/tools", () => {
     const host = document.createElement("div");
     const stop = mount(host, tool.render(ctx));
     const sel = host.querySelector("select") as HTMLSelectElement;
+    expect(host.querySelector("optgroup legend")?.textContent).toBe("Locale");
+    expect(host.querySelector(".select-icon .i-lucide-globe")).not.toBeNull();
     sel.value = "zh";
     sel.dispatchEvent(new Event("change"));
     expect(value$.get()).toBe("zh");
     stop();
+
+    // Locale icon variants: null, Node, factory, and per-option icon (plus partial option icon fallback)
+    const localeIconVariants = [
+      localeTool({ options: ["en", "zh"], icon: null }),
+      localeTool({ options: ["en", "zh"], icon: document.createElement("i") }),
+      localeTool({ options: ["en", "zh"], icon: () => document.createElement("b") }),
+      localeTool({ options: [{ value: "en", label: "EN", icon: () => document.createElement("em") }, "zh"] }),
+    ];
+    for (const lt of localeIconVariants) {
+      const { ctx: lCtx, value$: lVal } = makeShellCtx<"en" | "zh">("en");
+      const lHost = document.createElement("div");
+      const lStop = mount(lHost, lt.render(lCtx));
+      lVal.set("zh");
+      flush();
+      lStop();
+    }
+
+    // ToolUi select & segmented View icon + Readable icon + heading-less branches
+    const ui = createToolUi();
+    const uiVal$ = writable<"a" | "b">("a");
+    const uiHost = document.createElement("div");
+    const dynIcon$ = writable<"sun" | null>("sun");
+    const bStop = mount(uiHost, ui.button({ icon: dynIcon$, label: "Dyn", onClick: () => {} }));
+    expect(uiHost.querySelector(".i-lucide-sun")).not.toBeNull();
+    dynIcon$.set(null);
+    flush();
+    expect(uiHost.querySelector(".i-lucide-sun")).toBeNull();
+    bStop();
+
+    const viewIcon = view(() => document.createElement("span"));
+    const sStop = mount(
+      uiHost,
+      ui.select<"a" | "b">({
+        value$: uiVal$,
+        icon: viewIcon,
+        options: [
+          { value: "a", label: "A" },
+          { value: "b", label: "B" },
+        ],
+        ariaLabel: "Plain",
+        onChange: (v) => uiVal$.set(v),
+      }),
+    );
+    expect(uiHost.querySelector("optgroup")).toBeNull();
+    sStop();
+
+    const segStop = mount(
+      uiHost,
+      ui.segmented<"a" | "b">({
+        value$: uiVal$,
+        icon: view(() => document.createElement("span")),
+        compact: true,
+        options: [
+          { value: "a", label: "A" },
+          { value: "b", label: "B" },
+        ],
+        ariaLabel: "Seg",
+        onChange: (v) => uiVal$.set(v),
+      }),
+    );
+    expect(uiHost.querySelector(".select-icon")).not.toBeNull();
+    segStop();
+
+    const vpNoIcon = viewportTool({ icon: null });
+    const { ctx: vniCtx, compact$: vniCompact$ } = makeShellCtx<undefined>(undefined);
+    vniCompact$.set(true);
+    const vniHost = document.createElement("div");
+    const vniStop = mount(vniHost, vpNoIcon.render(vniCtx));
+    expect(vniHost.querySelector(".select-icon")).toBeNull();
+    vniStop();
   });
 
   it("viewportTool renders default/custom presets, adapts to compact select, forwards width/height, and toggles readout", () => {

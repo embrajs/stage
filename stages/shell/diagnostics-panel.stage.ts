@@ -3,7 +3,7 @@ import { computed, writable } from "@embra/reactivity";
 import { ctrl, defineStage } from "@embra/stage";
 import { DiagnosticsPanel } from "../../src/shell/diagnostics-panel.view";
 import type { StageStatus } from "../../src/types";
-import { ShellPreview } from "./preview-host.view";
+import { resolvePreviewTheme, ShellPreview } from "./preview-host.view";
 
 function makeDiagnosticsStatus(opts: {
   theme?: "light" | "dark";
@@ -111,19 +111,21 @@ export default defineStage({
         tracking: ctrl.select(["active", "inactive", "not-applicable"] as const, "active"),
       },
       render: (controls, { globals$ }) =>
-        ShellPreview(
-          { theme: computed(() => (globals$.get().theme === "dark" ? "dark" : "light")), width: "300px" },
-          () =>
-            view((s) => {
-              const status$ = computed(() =>
-                makeDiagnosticsStatus({
-                  errors: controls.errorCount.get(),
-                  leaks: controls.leakCount.get(),
-                  tracking: controls.tracking.get(),
-                }),
-              );
-              return s.h(DiagnosticsPanel({ status$ }));
-            }),
+        view((s) =>
+          s.h(
+            ShellPreview({ theme: resolvePreviewTheme(globals$, s), width: "300px" }, () =>
+              view((vs) => {
+                const status$ = computed(() =>
+                  makeDiagnosticsStatus({
+                    errors: controls.errorCount.get(),
+                    leaks: controls.leakCount.get(),
+                    tracking: controls.tracking.get(),
+                  }),
+                );
+                return vs.h(DiagnosticsPanel({ status$ }));
+              }),
+            ),
+          ),
         ),
     },
   },

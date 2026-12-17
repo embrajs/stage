@@ -1,10 +1,10 @@
 import { view } from "@embra/dom";
 import { computed, writable } from "@embra/reactivity";
-import { ctrl, defineStage } from "@embra/stage";
+import { ctrl, defineStage, type StageBrandConfig } from "@embra/stage";
 import { Sidebar } from "../../src/shell/sidebar.view";
 import type { ShellTheme, ShellThemeMode, StageMetaState } from "../../src/shell/types";
 import type { NormalizedStageEntry } from "../../src/url";
-import { ShellPreview } from "./preview-host.view";
+import { resolvePreviewTheme, ShellPreview } from "./preview-host.view";
 
 const SAMPLE_ENTRIES: readonly NormalizedStageEntry[] = [
   { id: "button", file: "./stages/button.stage.ts", loader: async () => ({ default: {} }) },
@@ -22,7 +22,7 @@ const SAMPLE_META = new Map<string, StageMetaState>([
   ["shell/toolbar", { title: "Shell/Toolbar", scenes: ["Overview", "Playground"] }],
 ]);
 
-function makeStaticSidebar(theme: ShellTheme, activeStage: string, activeScene: string) {
+function makeStaticSidebar(theme: ShellTheme, activeStage: string, activeScene: string, brand?: StageBrandConfig) {
   return ShellPreview({ theme, width: "224px", height: "380px" }, () =>
     view((s) => {
       const metaMap$ = s.use(writable<ReadonlyMap<string, StageMetaState>>(SAMPLE_META));
@@ -32,6 +32,7 @@ function makeStaticSidebar(theme: ShellTheme, activeStage: string, activeScene: 
       const shellThemeMode$ = s.use(writable<ShellThemeMode>(theme));
       return s.h(
         Sidebar({
+          brand,
           entries: SAMPLE_ENTRIES,
           metaMap$,
           activeStageId$,
@@ -59,7 +60,7 @@ export default defineStage({
           "div",
           { style: { display: "flex", gap: "20px", flexWrap: "wrap", alignItems: "flex-start" } },
           s.h(makeStaticSidebar("light", "primitives/sash", "Playground")),
-          s.h(makeStaticSidebar("dark", "shell/sidebar", "Overview")),
+          s.h(makeStaticSidebar("dark", "shell/sidebar", "Overview", { title: "@embra/ui", logo: null })),
         ),
       ),
 
@@ -74,10 +75,10 @@ export default defineStage({
       render: (controls, { globals$ }) =>
         view((s) => {
           const shellThemeMode$ = s.use(writable<ShellThemeMode>("system"));
+          const stageTheme$ = resolvePreviewTheme(globals$, s);
           const previewTheme$ = computed<ShellTheme>(() => {
             const mode = shellThemeMode$.get();
-            if (mode !== "system") return mode;
-            return globals$.get().theme === "dark" ? "dark" : "light";
+            return mode !== "system" ? mode : stageTheme$.get();
           });
           return s.h(
             ShellPreview({ theme: previewTheme$, width: "240px", height: "400px" }, () =>

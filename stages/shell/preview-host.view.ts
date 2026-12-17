@@ -1,5 +1,6 @@
-import { el, mount, type View, view } from "@embra/dom";
-import type { Readable } from "@embra/reactivity";
+import { el, listen, mount, type View, type ViewScope, view } from "@embra/dom";
+import { computed, type Readable, writable } from "@embra/reactivity";
+import type { StageGlobals } from "@embra/stage";
 import { SHELL_STYLES } from "../../src/shell/styles";
 import type { ShellTheme } from "../../src/shell/types";
 
@@ -8,6 +9,25 @@ export interface ShellPreviewOptions {
   readonly width?: string;
   readonly height?: string;
   readonly borderRadius?: string;
+}
+
+export function resolvePreviewTheme(globals$: Readable<StageGlobals>, owner: ViewScope): Readable<ShellTheme> {
+  const prefersDark$ = owner.use(writable(false));
+  const mql = typeof window !== "undefined" ? window.matchMedia?.("(prefers-color-scheme: dark)") : undefined;
+  if (mql) {
+    prefersDark$.set(mql.matches);
+    owner.use(
+      listen(mql, "change", (e) => {
+        prefersDark$.set(e.matches);
+      }),
+    );
+  }
+  return computed<ShellTheme>(() => {
+    const theme = globals$.get().theme;
+    if (theme === "dark") return "dark";
+    if (theme === "auto") return prefersDark$.get() ? "dark" : "light";
+    return "light";
+  });
 }
 
 export function ShellPreview(options: ShellPreviewOptions, renderContent: () => View<HTMLElement>): View<HTMLElement> {

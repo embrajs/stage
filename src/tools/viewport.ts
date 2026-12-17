@@ -1,6 +1,6 @@
 import { view } from "@embra/dom";
 import { computed } from "@embra/reactivity";
-import { defineTool, type StageTool } from "@embra/stage";
+import { defineTool, type StageIcon, type StageTool } from "@embra/stage";
 
 export interface ViewportPreset {
   readonly label: string;
@@ -14,6 +14,7 @@ export interface ViewportToolOptions {
   readonly id?: string;
   readonly presets?: readonly ViewportPresetInput[];
   readonly label?: string;
+  readonly icon?: StageIcon | null;
   readonly priority?: number;
   readonly showReadout?: boolean;
 }
@@ -56,6 +57,8 @@ export function viewportTool(options?: ViewportToolOptions): StageTool<undefined
             ctx.ui.segmented({
               value$: ctx.viewportWidth$,
               options: segmentedOptions,
+              heading: label,
+              icon: options?.icon === undefined ? "monitor" : options.icon,
               ariaLabel: label,
               compact: ctx.compact$,
               customLabel: (w) => (w === null ? "Full" : String(w)),

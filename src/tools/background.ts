@@ -1,12 +1,13 @@
 import { el } from "@embra/dom";
 import { computed } from "@embra/reactivity";
-import { defineTool, type StageTool } from "@embra/stage";
+import { defineTool, type StageIcon, type StageTool } from "@embra/stage";
 
 export type BackgroundPresetId = "default" | "light" | "dark" | "grid";
 
 export interface BackgroundItem<T extends string = string> {
   readonly id: T;
   readonly label?: string;
+  readonly icon?: StageIcon | null;
   readonly value?: string | null;
   readonly grid?: boolean;
   readonly gridSize?: number;
@@ -16,22 +17,27 @@ export interface BackgroundToolOptions<T extends string = string> {
   readonly id?: string;
   readonly initial?: T;
   readonly label?: string;
+  readonly icon?: StageIcon | null;
   readonly priority?: number;
 }
 
 interface NormalizedBackgroundItem {
   readonly id: string;
   readonly label: string;
+  readonly icon?: StageIcon | null;
   readonly value?: string | null;
   readonly grid?: boolean;
   readonly gridSize?: number;
 }
 
+const swatchIcon = (color: string) => () =>
+  el("span", { className: "select-swatch", style: { background: color }, attrs: { "aria-hidden": "true" } });
+
 const DEFAULT_BACKGROUNDS: readonly BackgroundItem<BackgroundPresetId>[] = [
-  { id: "default", label: "Default" },
-  { id: "light", label: "Light", value: "#ffffff" },
-  { id: "dark", label: "Dark", value: "#161616" },
-  { id: "grid", label: "Grid", grid: true },
+  { id: "default", label: "Default", icon: "swatch" },
+  { id: "light", label: "Light", value: "#ffffff", icon: swatchIcon("#ffffff") },
+  { id: "dark", label: "Dark", value: "#161616", icon: swatchIcon("#161616") },
+  { id: "grid", label: "Grid", grid: true, icon: "grid" },
 ];
 
 export function backgroundTool(options?: BackgroundToolOptions<BackgroundPresetId>): StageTool<BackgroundPresetId>;
@@ -45,9 +51,9 @@ export function backgroundTool(
 ): StageTool<any> {
   const isList = Array.isArray(itemsOrOptions);
   const rawItems: readonly BackgroundItem[] = isList ? itemsOrOptions : DEFAULT_BACKGROUNDS;
-  const options: BackgroundToolOptions<string> | undefined = isList
+  const options: BackgroundToolOptions<any> | undefined = isList
     ? maybeOptions
-    : (itemsOrOptions as BackgroundToolOptions<string> | undefined);
+    : (itemsOrOptions as BackgroundToolOptions<any> | undefined);
 
   const normalized: NormalizedBackgroundItem[] = rawItems.map((entry) => ({
     ...entry,
@@ -114,19 +120,28 @@ export function backgroundTool(
     render: (ctx) => {
       if (isGridToggle) {
         const [offItem, onItem] = normalized;
+        const toggleIcon =
+          onItem.icon !== undefined ? onItem.icon : options?.icon !== undefined ? options.icon : "grid";
         const pressed$ = computed(() => ctx.value$.get() === onItem.id);
         const title$ = computed(() => `${ariaLabel}: ${pressed$.get() ? onItem.label : offItem.label}`);
         return ctx.ui.toggle({
           pressed$,
-          icon: el("span", { className: "st-icon i-lucide-grid-2x2", attrs: { "aria-hidden": "true" } }),
+          ...(toggleIcon !== null ? { icon: toggleIcon } : { label: onItem.label }),
           ariaLabel,
           title: title$,
           onToggle: () => ctx.set(pressed$.get() ? offItem.id : onItem.id),
         });
       }
+      const triggerIcon = options?.icon === undefined ? "swatch" : options.icon;
       return ctx.ui.select({
         value$: ctx.value$,
-        options: normalized.map((item) => ({ value: item.id, label: item.label })),
+        heading: ariaLabel,
+        icon: triggerIcon,
+        options: normalized.map((item) => ({
+          value: item.id,
+          label: item.label,
+          ...(item.icon !== undefined ? { icon: item.icon } : {}),
+        })),
         ariaLabel,
         title: ariaLabel,
         onChange: ctx.set,

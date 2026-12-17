@@ -69,6 +69,7 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
       },
       s.h(
         Sidebar({
+          brand: store.brand,
           entries,
           metaMap$: store.stageMetaMap$,
           activeStageId$: store.activeStageId$,

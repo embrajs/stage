@@ -147,11 +147,16 @@ export type SetupResult = void | Disposer | Promise<void> | Promise<Disposer | u
 
 export type StageSetup = (ctx: StageCanvasContext) => SetupResult;
 
+export type BuiltinStageIcon = "eclipse" | "sun" | "moon" | "ban" | "palette" | "grid" | "swatch" | "globe" | "monitor";
+
+export type StageIcon = BuiltinStageIcon | (string & {}) | Node | (() => Node);
+
 export type ToolRenderResult = View<Node> | Node | null | undefined | false;
 
 export interface ToolSelectOption<T extends string = string> {
   readonly value: T;
   readonly label: string;
+  readonly icon?: StageIcon | null;
 }
 
 export interface ToolSegmentedOption<T> {
@@ -162,7 +167,7 @@ export interface ToolSegmentedOption<T> {
 
 export interface ToolButtonProps {
   readonly label?: string | Readable<string>;
-  readonly icon?: Node | View<Node>;
+  readonly icon?: StageIcon | Readable<StageIcon | null> | View<Node> | null;
   readonly title?: string | Readable<string>;
   readonly ariaLabel?: string | Readable<string>;
   readonly active?: boolean | Readable<boolean>;
@@ -173,7 +178,7 @@ export interface ToolButtonProps {
 export interface ToolToggleProps {
   readonly pressed$: Readable<boolean>;
   readonly label?: string | Readable<string>;
-  readonly icon?: Node | View<Node>;
+  readonly icon?: StageIcon | Readable<StageIcon | null> | View<Node> | null;
   readonly title?: string | Readable<string>;
   readonly ariaLabel?: string | Readable<string>;
   readonly compact?: boolean | Readable<boolean>;
@@ -183,6 +188,8 @@ export interface ToolToggleProps {
 export interface ToolSelectProps<T extends string = string> {
   readonly value$: Readable<T>;
   readonly options: readonly ToolSelectOption<T>[];
+  readonly icon?: StageIcon | View<Node> | null;
+  readonly heading?: string;
   readonly ariaLabel: string;
   readonly title?: string;
   readonly onChange: (value: T) => void;
@@ -191,6 +198,8 @@ export interface ToolSelectProps<T extends string = string> {
 export interface ToolSegmentedProps<T> {
   readonly value$: Readable<T>;
   readonly options: readonly ToolSegmentedOption<T>[];
+  readonly icon?: StageIcon | View<Node> | null;
+  readonly heading?: string;
   readonly ariaLabel: string;
   readonly compact?: boolean | Readable<boolean>;
   readonly customLabel?: (value: T) => string;
@@ -248,9 +257,16 @@ export interface StageManifestEntry {
   readonly scenes?: readonly string[];
 }
 
+export interface StageBrandConfig {
+  readonly title?: string;
+  readonly logo?: string | Node | (() => Node) | null;
+  readonly href?: string;
+}
+
 export interface CreateStageOptions {
   readonly target: HTMLElement | null;
   readonly root?: string;
+  readonly brand?: StageBrandConfig;
   readonly layout?: StageLayout;
   readonly viewport?: ViewportConfig;
   readonly setup?: StageSetup;

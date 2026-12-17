@@ -188,12 +188,40 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     );
     assert.equal(await frame.locator("html").evaluate((el) => el.getAttribute("data-theme")), "dark");
 
-    // Switch Theme live (dark -> light shares theme.css, no iframe reload, does NOT change Shell theme)
+    // Switch Theme live (dark -> auto shares theme.css, no iframe reload, does NOT change Shell theme)
     const initialFrameSrc = await page.locator("iframe.canvas-frame").getAttribute("src");
-    await page.locator('select[aria-label="Theme"]').selectOption("light");
+    await page.locator('select[aria-label="Theme"]').selectOption("auto");
     await page.waitForFunction(() => !new URL(window.location.href).searchParams.has("g.theme"));
     assert.equal(await page.locator("iframe.canvas-frame").getAttribute("src"), initialFrameSrc);
     assert.equal(await frame.locator("html").evaluate((el) => el.getAttribute("data-theme")), "light");
+
+    // Auto theme follows OS prefers-color-scheme live without reloading iframe
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(() => {
+      const iframe = document.getElementById("app")?.shadowRoot?.querySelector("iframe") as HTMLIFrameElement | null;
+      return iframe?.contentDocument?.documentElement.getAttribute("data-theme") === "dark";
+    });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.waitForFunction(() => {
+      const iframe = document.getElementById("app")?.shadowRoot?.querySelector("iframe") as HTMLIFrameElement | null;
+      return iframe?.contentDocument?.documentElement.getAttribute("data-theme") === "light";
+    });
+
+    // Open Settings popover in sidebar footer, switch Shell theme without affecting Canvas, and restore
+    await page.getByRole("button", { name: "Settings" }).click();
+    const settingsOpen = await page.evaluate(() =>
+      Boolean(document.getElementById("app")?.shadowRoot?.querySelector(".sidebar-settings-menu:popover-open")),
+    );
+    assert.equal(settingsOpen, true);
+    await page.getByRole("button", { name: "Dark theme" }).click();
+    assert.equal(
+      await page.evaluate(() =>
+        document.getElementById("app")?.shadowRoot?.querySelector(".shell")?.getAttribute("data-shell-theme"),
+      ),
+      "dark",
+    );
+    await page.getByRole("button", { name: "Light theme" }).click();
+    await page.keyboard.press("Escape");
 
     // Toggle Background checkerboard live via backgroundTool
     await page.getByRole("button", { name: "Background" }).click();
@@ -217,15 +245,18 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     await frame.locator("[data-readout]").waitFor({ state: "visible" });
     assert.equal(await frame.locator("[data-readout]").textContent(), "Save #0 (md)");
 
-    // Self-hosted Shell/Sidebar Playground reacts live to top-bar themeTool via globals$
+    // Self-hosted Shell/Sidebar Playground reacts live to top-bar themeTool (including auto) via globals$
     await page.goto(`${baseUrl}?stage=shell%2Fsidebar&scene=Playground&g.theme=dark`, {
       waitUntil: "domcontentloaded",
     });
     await frame.locator(".shell-preview").waitFor({ state: "visible" });
     assert.equal(await frame.locator(".shell-preview").getAttribute("data-shell-theme"), "dark");
-    await page.locator('select[aria-label="Theme"]').selectOption("light");
+    await page.locator('select[aria-label="Theme"]').selectOption("auto");
     await page.waitForFunction(() => !new URL(window.location.href).searchParams.has("g.theme"));
     assert.equal(await frame.locator(".shell-preview").getAttribute("data-shell-theme"), "light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await frame.locator('.shell-preview[data-shell-theme="dark"]').waitFor({ state: "visible" });
+    await page.emulateMedia({ colorScheme: "light" });
 
     // 4. Viewport @media consistency (375px Shell iframe vs resized standalone Canvas)
     await page.goto(`${baseUrl}?stage=dom-demo&scene=Playground`, { waitUntil: "domcontentloaded" });

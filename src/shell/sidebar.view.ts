@@ -1,8 +1,11 @@
 import { bindValue, each, el, type View, type ViewScope, view, when } from "@embra/dom";
 import { computed, type Readable, type Writable, writable } from "@embra/reactivity";
 import logoSvg from "../../assets/logo.svg?raw";
+import type { StageBrandConfig } from "../types";
 import type { NormalizedStageEntry } from "../url";
 import type { ShellThemeMode, StageMetaState, TreeFolder, TreeStageItem } from "./types";
+
+const DEFAULT_BRAND_TITLE = "Embra Stages";
 
 const SHELL_THEME_MODES: readonly {
   readonly mode: ShellThemeMode;
@@ -15,6 +18,7 @@ const SHELL_THEME_MODES: readonly {
 ];
 
 export interface SidebarProps {
+  readonly brand?: StageBrandConfig;
   readonly entries: readonly NormalizedStageEntry[];
   readonly metaMap$: Readable<ReadonlyMap<string, StageMetaState>>;
   readonly activeStageId$: Readable<string | null>;
@@ -98,6 +102,29 @@ function buildFolderTree(
   };
 }
 
+function createBrandElement(brand?: StageBrandConfig): HTMLElement {
+  const title = brand?.title ?? DEFAULT_BRAND_TITLE;
+  const children: Node[] = [];
+  if (brand?.logo !== null) {
+    const mark = el("span", { className: "brand-mark", attrs: { "aria-hidden": "true" } });
+    if (brand?.logo === undefined) {
+      mark.innerHTML = logoSvg;
+    } else if (typeof brand.logo === "string") {
+      mark.append(el("img", { className: "brand-logo", src: brand.logo, alt: "" }));
+    } else if (typeof brand.logo === "function") {
+      mark.append(brand.logo());
+    } else {
+      mark.append(brand.logo);
+    }
+    children.push(mark);
+  }
+  children.push(el("span", { className: "brand-title" }, title));
+  if (brand?.href) {
+    return el("a", { className: "brand", href: brand.href }, ...children);
+  }
+  return el("div", { className: "brand" }, ...children);
+}
+
 export function Sidebar(props: SidebarProps): View<HTMLElement> {
   return view((s) => {
     const initialActive = props.activeStageId$.peek();
@@ -115,8 +142,10 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
       ),
     );
 
-    const brandMark = el("span", { className: "brand-mark", attrs: { "aria-hidden": "true" } });
-    brandMark.innerHTML = logoSvg;
+    const brandEl = createBrandElement(props.brand);
+    const creditMark = el("span", { className: "stage-credit-mark", attrs: { "aria-hidden": "true" } });
+    creditMark.innerHTML = logoSvg;
+    const settingsOpen$ = s.use(writable(false));
 
     const filteredEntries$ = computed(() => {
       const query = props.filterQuery$.get().trim().toLowerCase();
@@ -236,10 +265,97 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
       );
     };
 
+    const settingsMenu = s.h(
+      "div",
+      {
+        className: "sidebar-settings-menu",
+        attrs: { popover: "auto" },
+        on: {
+          toggle: (e) => {
+            settingsOpen$.set((e as ToggleEvent).newState === "open");
+          },
+        },
+      },
+      s.h(
+        "div",
+        { className: "overflow-row" },
+        el("span", { className: "overflow-label" }, "Theme"),
+        s.h(
+          "div",
+          { className: "segmented", attrs: { role: "group", "aria-label": "Shell theme" } },
+          ...SHELL_THEME_MODES.map((item) =>
+            s.h(
+              "button",
+              {
+                type: "button",
+                className: "btn",
+                attrs: {
+                  title: item.label,
+                  "aria-label": item.label,
+                  "data-active": computed(() => (props.shellThemeMode$.get() === item.mode ? "true" : "false")),
+                },
+                on: { click: () => props.onSelectShellThemeMode(item.mode) },
+              },
+              el("span", { className: `st-icon ${item.iconClass}`, attrs: { "aria-hidden": "true" } }),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    const footerEl = s.h("footer", { className: "sidebar-footer" });
+    const settingsBtn = s.h(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-icon",
+        attrs: {
+          title: "Settings",
+          "aria-label": "Settings",
+          "aria-haspopup": "true",
+          "aria-expanded": computed(() => (settingsOpen$.get() ? "true" : "false")),
+          "data-active": computed(() => (settingsOpen$.get() ? "true" : "false")),
+        },
+        on: {
+          click: () => {
+            const btnRect = settingsBtn.getBoundingClientRect();
+            const footerRect = footerEl.getBoundingClientRect();
+            const win = settingsBtn.ownerDocument.defaultView;
+            const viewportH = win ? win.innerHeight : 0;
+            settingsMenu.style.left = `${Math.max(8, Math.round(footerRect.left + 12))}px`;
+            settingsMenu.style.bottom = `${Math.max(8, Math.round(viewportH - btnRect.top + 6))}px`;
+            settingsMenu.style.width = `${Math.max(184, Math.round(footerRect.width - 24))}px`;
+            if (typeof settingsMenu.togglePopover === "function") {
+              settingsMenu.togglePopover();
+            } else {
+              const nextOpen = !settingsOpen$.peek();
+              settingsMenu.toggleAttribute("data-open", nextOpen);
+              settingsOpen$.set(nextOpen);
+            }
+          },
+        },
+      },
+      el("span", { className: "st-icon i-lucide-settings", attrs: { "aria-hidden": "true" } }),
+    );
+    footerEl.append(
+      el(
+        "a",
+        {
+          className: "stage-credit",
+          href: "https://github.com/embrajs/stage",
+          attrs: { target: "_blank", rel: "noopener noreferrer" },
+        },
+        creditMark,
+        el("span", "embrajs/stage"),
+      ),
+      settingsBtn,
+      settingsMenu,
+    );
+
     return s.h(
       "aside",
       { className: "sidebar" },
-      el("div", { className: "brand" }, brandMark, el("span", "@embra/stage")),
+      brandEl,
       s.h(
         "div",
         { className: "sidebar-search" },
@@ -278,30 +394,7 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
           ),
         ),
       ),
-      s.h(
-        "footer",
-        { className: "sidebar-footer" },
-        s.h(
-          "div",
-          { className: "segmented", attrs: { role: "group", "aria-label": "Shell theme" } },
-          ...SHELL_THEME_MODES.map((item) =>
-            s.h(
-              "button",
-              {
-                type: "button",
-                className: "btn",
-                attrs: {
-                  title: item.label,
-                  "aria-label": item.label,
-                  "data-active": computed(() => (props.shellThemeMode$.get() === item.mode ? "true" : "false")),
-                },
-                on: { click: () => props.onSelectShellThemeMode(item.mode) },
-              },
-              el("span", { className: `st-icon ${item.iconClass}`, attrs: { "aria-hidden": "true" } }),
-            ),
-          ),
-        ),
-      ),
+      footerEl,
     );
   });
 }

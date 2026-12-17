@@ -18,6 +18,7 @@ import type {
   CheckOptions,
   ControlSchema,
   CreateStageOptions,
+  StageBrandConfig,
   StageGlobalApi,
   StageStatus,
   StageTool,
@@ -100,6 +101,7 @@ function writeStoredPrefs(win: Window, prefs: StoredPrefs): void {
 
 export interface ShellStore {
   readonly scope: OwnedScope;
+  readonly brand?: StageBrandConfig;
   readonly toolbar: ToolbarConfig;
   readonly activeStageId$: Readable<string | null>;
   readonly activeSceneName$: Readable<string | null>;
@@ -509,6 +511,7 @@ export function createShellStore(
 
   return {
     scope: shellScope,
+    ...(options.brand ? { brand: options.brand } : {}),
     toolbar,
     activeStageId$,
     activeSceneName$,

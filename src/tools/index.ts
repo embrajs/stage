@@ -7,6 +7,7 @@ export {
 export { type DirToolOptions, type DirValue, dirTool } from "./dir";
 export { type LocaleOption, type LocaleToolOptions, localeTool } from "./locale";
 export {
+  type ThemeAutoItem,
   type ThemeIdOf,
   type ThemeInput,
   type ThemeItem,

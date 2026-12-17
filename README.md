@@ -56,15 +56,17 @@ const loadTheme = () => import("./stages/theme.css");
 createStage({
   target: document.getElementById("app"),
   root: "stages", // Optional fixed root prefix stripped when deriving stage IDs
+  brand: { title: "Acme UI" }, // Optional sidebar header (defaults to "Embra Stages" + Stage logo)
   layout: "centered", // Global default layout inherited by all stages & scenes
   stages: import.meta.glob("./stages/**/*.stage.{ts,tsx}"),
   toolbar: {
     start: [
       [
         themeTool([
-          { id: "light", label: "Light", load: loadTheme },
-          { id: "dark", label: "Dark", load: loadTheme },
-          { id: "unstyled", label: "Unstyled" },
+          { id: "auto", label: "Auto", icon: "eclipse", light: "light", dark: "dark" },
+          { id: "light", label: "Light", icon: "sun", load: loadTheme },
+          { id: "dark", label: "Dark", icon: "moon", load: loadTheme },
+          { id: "unstyled", label: "Unstyled", icon: "ban" },
         ]),
         backgroundTool([
           { id: "default", label: "Default" },

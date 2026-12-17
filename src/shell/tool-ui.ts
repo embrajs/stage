@@ -1,6 +1,72 @@
 import { cls, el, isView, match, type View, type ViewScope, view } from "@embra/dom";
 import { computed, type Readable } from "@embra/reactivity";
-import type { ToolButtonProps, ToolSegmentedProps, ToolSelectProps, ToolToggleProps, ToolUi } from "../types";
+import type {
+  BuiltinStageIcon,
+  StageIcon,
+  ToolButtonProps,
+  ToolSegmentedProps,
+  ToolSelectOption,
+  ToolSelectProps,
+  ToolToggleProps,
+  ToolUi,
+} from "../types";
+
+const BUILTIN_ICON_CLASS: Readonly<Record<BuiltinStageIcon, string>> = {
+  eclipse: "i-lucide-eclipse",
+  sun: "i-lucide-sun",
+  moon: "i-lucide-moon",
+  ban: "i-lucide-ban",
+  palette: "i-lucide-palette",
+  grid: "i-lucide-grid-2x2",
+  swatch: "i-lucide-swatch-book",
+  globe: "i-lucide-globe",
+  monitor: "i-lucide-monitor",
+};
+
+export function renderStageIcon(icon: StageIcon): Node {
+  if (typeof icon === "function") {
+    return icon();
+  }
+  if (typeof icon === "string") {
+    if (Object.hasOwn(BUILTIN_ICON_CLASS, icon)) {
+      return el("span", {
+        className: `st-icon ${BUILTIN_ICON_CLASS[icon as BuiltinStageIcon]}`,
+        attrs: { "aria-hidden": "true" },
+      });
+    }
+    if (icon.trimStart().startsWith("<svg")) {
+      const span = el("span", { className: "st-icon-raw", attrs: { "aria-hidden": "true" } });
+      span.innerHTML = icon;
+      return span;
+    }
+    return el("img", { className: "st-icon-img", src: icon, alt: "", attrs: { "aria-hidden": "true" } });
+  }
+  return icon.cloneNode(true);
+}
+
+function mountIcon(
+  s: ViewScope,
+  icon: StageIcon | Readable<StageIcon | null> | View<Node> | null | undefined,
+): Node | null {
+  if (icon === undefined || icon === null) return null;
+  if (isView(icon)) return s.h(icon);
+  if (isReadableValue(icon)) {
+    return s.h(match(icon, (_ms, val) => (val !== null ? renderStageIcon(val) : null)));
+  }
+  return renderStageIcon(icon);
+}
+
+function renderSelectOption<T extends string>(opt: ToolSelectOption<T>): HTMLOptionElement {
+  if (opt.icon === undefined || opt.icon === null) {
+    return el("option", { value: opt.value }, opt.label);
+  }
+  return el(
+    "option",
+    { value: opt.value },
+    el("span", { className: "select-option-icon", attrs: { "aria-hidden": "true" } }, renderStageIcon(opt.icon)),
+    el("span", opt.label),
+  );
+}
 
 function isReadableValue<T>(value: T | Readable<T>): value is Readable<T> {
   return typeof value === "object" && value !== null && "get" in value;
@@ -27,7 +93,7 @@ function resolveIconOnly(
 function renderButtonBase(
   s: ViewScope,
   opts: {
-    readonly icon?: Node | View<Node>;
+    readonly icon?: StageIcon | Readable<StageIcon | null> | View<Node> | null;
     readonly label?: string | Readable<string>;
     readonly compact?: boolean | Readable<boolean>;
     readonly title?: string | Readable<string>;
@@ -36,7 +102,7 @@ function renderButtonBase(
     readonly onClick: () => void;
   },
 ): HTMLButtonElement {
-  const hasIcon = opts.icon !== undefined;
+  const hasIcon = opts.icon !== undefined && opts.icon !== null;
   const hasLabel = opts.label !== undefined;
   const iconOnly = resolveIconOnly(hasIcon, hasLabel, opts.compact);
   const attrs: Record<string, string | Readable<string>> = { ...opts.extraAttrs };
@@ -59,7 +125,7 @@ function renderButtonBase(
       attrs,
       on: { click: opts.onClick },
     },
-    opts.icon !== undefined ? (isView(opts.icon) ? s.h(opts.icon) : opts.icon) : null,
+    mountIcon(s, opts.icon),
     hasLabel
       ? s.h(
           "span",
@@ -105,9 +171,21 @@ function renderSegmentedSelect<T>(s: ViewScope, props: ToolSegmentedProps<T>): H
     return props.customLabel ? props.customLabel(val) : String(val);
   });
 
+  const hasIcon = props.icon !== undefined && props.icon !== null;
+  const optionEls = props.options.map((opt, idx) => el("option", { value: String(idx) }, opt.label));
+  const selectChildren = props.heading
+    ? [
+        s.h("option", { value: "__custom__", disabled: true, hidden: true }, customText$),
+        el("optgroup", { attrs: { label: props.heading } }, el("legend", props.heading), ...optionEls),
+      ]
+    : [s.h("option", { value: "__custom__", disabled: true, hidden: true }, customText$), ...optionEls];
+
   return s.h(
     "div",
-    { className: "select-wrap" },
+    { className: "select-wrap", attrs: hasIcon ? { "data-has-icon": "true" } : undefined },
+    hasIcon
+      ? s.h("span", { className: "select-icon", attrs: { "aria-hidden": "true" } }, mountIcon(s, props.icon))
+      : null,
     s.h(
       "select",
       {
@@ -122,8 +200,7 @@ function renderSegmentedSelect<T>(s: ViewScope, props: ToolSegmentedProps<T>): H
           },
         },
       },
-      s.h("option", { value: "__custom__", disabled: true, hidden: true }, customText$),
-      ...props.options.map((opt, idx) => el("option", { value: String(idx) }, opt.label)),
+      ...selectChildren,
     ),
     el(
       "span",
@@ -170,10 +247,49 @@ export function createToolUi(): ToolUi {
     },
 
     select<T extends string = string>(props: ToolSelectProps<T>): View<HTMLDivElement> {
-      return view((s) =>
-        s.h(
+      return view((s) => {
+        const iconByValue = new Map<T, StageIcon>();
+        for (const opt of props.options) {
+          if (opt.icon !== undefined && opt.icon !== null) {
+            iconByValue.set(opt.value, opt.icon);
+          }
+        }
+        const fallbackIcon = props.icon;
+        const hasFallbackIcon = fallbackIcon !== undefined && fallbackIcon !== null;
+        const hasLeadingIcon$ =
+          iconByValue.size > 0
+            ? computed(() => iconByValue.has(props.value$.get()) || hasFallbackIcon)
+            : hasFallbackIcon;
+
+        const triggerIconNode =
+          iconByValue.size > 0
+            ? s.h(
+                match(props.value$, (ms, val) => {
+                  const optIcon = iconByValue.get(val);
+                  if (optIcon !== undefined) return renderStageIcon(optIcon);
+                  return mountIcon(ms, fallbackIcon);
+                }),
+              )
+            : mountIcon(s, fallbackIcon);
+
+        const optionEls = props.options.map(renderSelectOption);
+        const selectChildren = props.heading
+          ? [el("optgroup", { attrs: { label: props.heading } }, el("legend", props.heading), ...optionEls)]
+          : optionEls;
+
+        return s.h(
           "div",
-          { className: "select-wrap" },
+          {
+            className: "select-wrap",
+            attrs: isReadableValue(hasLeadingIcon$)
+              ? { "data-has-icon": computed(() => (hasLeadingIcon$.get() ? "true" : "false")) }
+              : hasLeadingIcon$
+                ? { "data-has-icon": "true" }
+                : undefined,
+          },
+          triggerIconNode !== null
+            ? s.h("span", { className: "select-icon", attrs: { "aria-hidden": "true" } }, triggerIconNode)
+            : null,
           s.h(
             "select",
             {
@@ -185,15 +301,15 @@ export function createToolUi(): ToolUi {
               value: props.value$,
               on: { change: (e) => props.onChange((e.currentTarget as HTMLSelectElement).value as T) },
             },
-            ...props.options.map((opt) => el("option", { value: opt.value }, opt.label)),
+            ...selectChildren,
           ),
           el(
             "span",
             { className: "select-chevron" },
             el("span", { className: "st-icon i-lucide-chevron-down", attrs: { "aria-hidden": "true" } }),
           ),
-        ),
-      );
+        );
+      });
     },
 
     segmented<T>(props: ToolSegmentedProps<T>): View<HTMLDivElement> {
