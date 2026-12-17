@@ -14,7 +14,7 @@ function makeDiagnosticsStatus(opts: {
   return {
     stage: "button",
     scene: "Playground",
-    env: opts.theme ?? "light",
+    globals: { theme: opts.theme ?? "light" },
     viewport: { width: 1024, height: 768 },
     mounted: false,
     controls: {},

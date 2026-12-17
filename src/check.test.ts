@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CanvasHostHandle } from "./bridge";
 import { discoverStages, runCheck, runCheckMode } from "./check";
 import { ctrl } from "./controls";
+import { themeTool } from "./tools/index";
 import type { CreateStageOptions, StageStatus } from "./types";
 import { parseStageUrl } from "./url";
 
@@ -53,7 +54,7 @@ describe("check runner & discovery", () => {
     const baseStatus = (overrides: Partial<StageStatus>): StageStatus => ({
       stage: "button",
       scene: "Pass",
-      env: "dark",
+      globals: { theme: "dark" },
       viewport: { width: 1024, height: 768 },
       mounted: false,
       controls: {},
@@ -120,6 +121,7 @@ describe("check runner & discovery", () => {
       if (parsed.scene === "LoadErrScene") {
         const handle: CanvasHostHandle = {
           setControls: async () => baseStatus({}),
+          setGlobals: async () => baseStatus({}),
           mount: async () => baseStatus({}),
           unmount: async () => baseStatus({}),
           status: async () => baseStatus({ errors: [{ source: "load", message: "bad scene" }] }),
@@ -131,6 +133,7 @@ describe("check runner & discovery", () => {
       if (parsed.scene === "TimeoutMount") {
         const handle: CanvasHostHandle = {
           setControls: async () => baseStatus({}),
+          setGlobals: async () => baseStatus({}),
           mount: () => new Promise(() => {}),
           unmount: async () => baseStatus({}),
           status: async () => baseStatus({}),
@@ -142,6 +145,7 @@ describe("check runner & discovery", () => {
       if (parsed.scene === "ThrowMount") {
         const handle: CanvasHostHandle = {
           setControls: async () => baseStatus({}),
+          setGlobals: async () => baseStatus({}),
           mount: async () => {
             throw new Error("unexpected mount rejection");
           },
@@ -154,6 +158,7 @@ describe("check runner & discovery", () => {
 
       const handle: CanvasHostHandle = {
         setControls: async () => baseStatus({}),
+        setGlobals: async () => baseStatus({}),
         mount: async () => baseStatus({ mounted: true }),
         unmount: async () => {
           if (parsed.scene === "PassDom") {
@@ -189,6 +194,7 @@ describe("check runner & discovery", () => {
       target: hostWin.document.body,
       root: "stages",
       timeoutMs: 30,
+      viewport: { width: 900, height: 640 },
       stages: {
         "./stages/good.stage.ts": dummyLoader,
         "./stages/baddef.stage.ts": dummyLoader,
@@ -197,10 +203,10 @@ describe("check runner & discovery", () => {
         "./stages/dup.stage.ts": dummyLoader,
         "./stages/dup.stage.tsx": dummyLoader,
       },
-      envs: [{ id: "dark", label: "Dark" }],
+      toolbar: { start: [themeTool()] },
     };
 
-    const report = await runCheck(options, { env: "dark", width: 800, height: 600 }, hostWin);
+    const report = await runCheck(options, { globals: { theme: "dark" }, width: 800, height: 600 }, hostWin);
 
     expect(report.ok).toBe(false);
     expect(report.fileErrors.map((f) => f.status)).toEqual([
@@ -217,6 +223,7 @@ describe("check runner & discovery", () => {
     expect(report.incomplete).toBe(1); // IncompleteDom
 
     expect(report.scenes.find((s) => s.id === "good/PassDom")?.status).toBe("pass");
+    expect(report.scenes.find((s) => s.id === "good/PassDom")?.url).toContain("g.theme=dark");
     expect(report.scenes.find((s) => s.id === "good/PassReact")?.status).toBe("pass");
     expect(report.scenes.find((s) => s.id === "good/LeakDom")?.status).toBe("fail");
     expect(report.scenes.find((s) => s.id === "good/ErrorDom")?.status).toBe("fail");
@@ -225,11 +232,12 @@ describe("check runner & discovery", () => {
     expect(report.scenes.find((s) => s.id === "good/TimeoutMount")?.status).toBe("timeout");
     expect(report.scenes.find((s) => s.id === "good/ThrowMount")?.status).toBe("fail");
 
-    // Verify zero-match / filtered passing run
+    // Verify zero-match / filtered passing run inherits global viewport
     const passReport = await runCheck(options, { stage: "good", filter: "Pass" }, hostWin);
     expect(passReport.ok).toBe(true);
     expect(passReport.matched).toBe(2);
     expect(passReport.passed).toBe(2);
+    expect(passReport.scenes[0].viewport).toEqual({ width: 900, height: 640 });
 
     const emptyReport = await runCheck(options, { stage: "good", filter: "NoSuchScene" }, hostWin);
     expect(emptyReport.ok).toBe(false);
@@ -283,7 +291,7 @@ describe("check runner & discovery", () => {
     expect((await api.check({ filter: "None" })).matched).toBe(0);
 
     // Also test discoverStages directly with stage filter
-    const filteredList = await discoverStages(options, "other", null, 50, hostWin);
+    const filteredList = await discoverStages(options, "other", undefined, 50, hostWin);
     expect(filteredList.stages).toEqual([]);
   });
 });

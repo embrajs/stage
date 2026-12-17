@@ -1,7 +1,16 @@
+import type { Disposer } from "@embra/disposable";
 import type { ScopeSnapshot } from "@embra/disposable/debug";
-import type { Writable } from "@embra/reactivity";
+import type { View } from "@embra/dom";
+import type { Readable, Writable } from "@embra/reactivity";
 
 export type StageLayout = "padded" | "centered" | "fullscreen";
+
+export type ViewportConfig =
+  | number
+  | {
+      readonly width?: number | null;
+      readonly height?: number | null;
+    };
 
 export type SelectOption = string | number | boolean;
 
@@ -91,6 +100,8 @@ export interface SceneObject<
 > {
   readonly controls?: TSchema;
   readonly layout?: StageLayout;
+  readonly globals?: Readonly<Record<string, unknown>>;
+  readonly viewport?: ViewportConfig;
   render(...args: RenderParams<TMode, InferControlValues<TSchema>>): TOutput;
 }
 
@@ -103,6 +114,8 @@ export type SceneDefinition<
 export interface NormalizedScene {
   readonly name: string;
   readonly layout?: StageLayout;
+  readonly globals?: Readonly<Record<string, unknown>>;
+  readonly viewport?: ViewportConfig;
   readonly controls: ControlSchema;
   readonly render: (...args: any[]) => unknown;
 }
@@ -110,15 +123,115 @@ export interface NormalizedScene {
 export interface StageDefinition<TOutput = unknown, TMode extends RendererMode = RendererMode> {
   readonly title?: string;
   readonly layout?: StageLayout;
+  readonly globals?: Readonly<Record<string, unknown>>;
+  readonly viewport?: ViewportConfig;
   readonly renderer: Renderer<TOutput, TMode>;
   readonly scenes: Record<string, NormalizedScene>;
 }
 
-export interface StageEnv {
-  readonly id: string;
+export interface StageCanvasContext {
+  readonly window: Window;
+  readonly document: Document;
+  readonly stage: string | null;
+  readonly scene: string | null;
+}
+
+export type SetupResult = void | Disposer | Promise<void> | Promise<Disposer | undefined>;
+
+export type StageSetup = (ctx: StageCanvasContext) => SetupResult;
+
+export type ToolRenderResult = View<Node> | Node | null | undefined | false;
+
+export interface ToolSelectOption<T extends string = string> {
+  readonly value: T;
   readonly label: string;
-  readonly load?: () => Promise<unknown>;
-  readonly attrs?: Readonly<Record<string, string>>;
+}
+
+export interface ToolSegmentedOption<T> {
+  readonly value: T;
+  readonly label: string;
+  readonly title?: string;
+}
+
+export interface ToolButtonProps {
+  readonly label?: string | Readable<string>;
+  readonly icon?: Node | View<Node>;
+  readonly title?: string | Readable<string>;
+  readonly ariaLabel?: string | Readable<string>;
+  readonly active?: boolean | Readable<boolean>;
+  readonly compact?: boolean | Readable<boolean>;
+  readonly onClick: () => void;
+}
+
+export interface ToolToggleProps {
+  readonly pressed$: Readable<boolean>;
+  readonly label?: string | Readable<string>;
+  readonly icon?: Node | View<Node>;
+  readonly title?: string | Readable<string>;
+  readonly ariaLabel?: string | Readable<string>;
+  readonly compact?: boolean | Readable<boolean>;
+  readonly onToggle: () => void;
+}
+
+export interface ToolSelectProps<T extends string = string> {
+  readonly value$: Readable<T>;
+  readonly options: readonly ToolSelectOption<T>[];
+  readonly ariaLabel: string;
+  readonly title?: string;
+  readonly onChange: (value: T) => void;
+}
+
+export interface ToolSegmentedProps<T> {
+  readonly value$: Readable<T>;
+  readonly options: readonly ToolSegmentedOption<T>[];
+  readonly ariaLabel: string;
+  readonly compact?: boolean | Readable<boolean>;
+  readonly customLabel?: (value: T) => string;
+  readonly onChange: (value: T) => void;
+}
+
+export interface ToolUi {
+  button(props: ToolButtonProps): View<HTMLButtonElement>;
+  toggle(props: ToolToggleProps): View<HTMLButtonElement>;
+  select<T extends string = string>(props: ToolSelectProps<T>): View<HTMLDivElement>;
+  segmented<T>(props: ToolSegmentedProps<T>): View<HTMLDivElement>;
+  readout(text$: string | Readable<string>): View<HTMLSpanElement>;
+}
+
+export interface ToolShellContext<T = unknown> {
+  readonly value$: Readable<T>;
+  set(value: T): void;
+  reset(): void;
+  getGlobal(id: string): unknown;
+  setGlobal(id: string, value: unknown): void;
+  readonly viewportWidth$: Readable<number | null>;
+  readonly viewportHeight$: Readable<number | null>;
+  setViewport(width: number | null, height?: number | null): void;
+  readonly status$: Readable<StageStatus>;
+  readonly compact$: Readable<boolean>;
+  readonly ui: ToolUi;
+}
+
+export type ToolCanvasContext = StageCanvasContext;
+
+export interface StageTool<T = any> {
+  readonly id: string;
+  readonly label?: string;
+  readonly priority?: number;
+  readonly initial?: T;
+  readonly parse?: (raw: unknown) => { readonly ok: true; readonly value: T } | { readonly ok: false };
+  readonly serialize?: (value: T) => string;
+  readonly reload?: boolean;
+  readonly apply?: (value: T, ctx: ToolCanvasContext) => SetupResult;
+  readonly render: (ctx: ToolShellContext<T>) => ToolRenderResult;
+}
+
+export type ToolbarSlotEntry = StageTool<any> | readonly StageTool<any>[];
+
+export interface ToolbarConfig {
+  readonly start?: readonly ToolbarSlotEntry[];
+  readonly center?: readonly ToolbarSlotEntry[];
+  readonly end?: readonly ToolbarSlotEntry[];
 }
 
 export type StageLoader = () => Promise<{ readonly default?: unknown }>;
@@ -131,9 +244,12 @@ export interface StageManifestEntry {
 export interface CreateStageOptions {
   readonly target: HTMLElement | null;
   readonly root?: string;
+  readonly layout?: StageLayout;
+  readonly viewport?: ViewportConfig;
+  readonly setup?: StageSetup;
+  readonly toolbar?: ToolbarConfig;
   readonly stages: Readonly<Record<string, StageLoader>>;
   readonly manifest?: Readonly<Record<string, StageManifestEntry>>;
-  readonly envs?: readonly StageEnv[];
   readonly timeoutMs?: number;
 }
 
@@ -153,7 +269,7 @@ export interface ViewportSize {
 export interface StageStatus {
   readonly stage: string | null;
   readonly scene: string | null;
-  readonly env: string | null;
+  readonly globals: Record<string, unknown>;
   readonly viewport: ViewportSize;
   readonly mounted: boolean;
   readonly controls: Record<string, unknown>;
@@ -200,7 +316,7 @@ export interface CheckReport {
 export interface CheckOptions {
   readonly stage?: string;
   readonly filter?: string;
-  readonly env?: string;
+  readonly globals?: Readonly<Record<string, unknown>>;
   readonly width?: number;
   readonly height?: number;
   readonly timeoutMs?: number;

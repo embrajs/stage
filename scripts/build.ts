@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { pruneBranchesPlugin } from "@embra/esbuild-plugin-prune-branches";
 import { build as buildDts } from "@hyrious/dts";
 import { build, type Plugin } from "esbuild";
+import { stageIconsEsbuildPlugin } from "./stage-icons.ts";
 
 const rawSvgPlugin: Plugin = {
   name: "raw-svg",
@@ -24,6 +25,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const outdir = join(root, "dist");
 const entryPoints = {
   index: join(root, "src/index.ts"),
+  tools: join(root, "src/tools/index.ts"),
   react: join(root, "src/react/index.ts"),
 };
 const { name: packageName } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
@@ -54,7 +56,7 @@ for (const [extension, isDev] of [
     mangleProps: /[^_]_$/,
     mangleQuoted: true,
     mangleCache,
-    plugins: [rawSvgPlugin, pruneBranchesPlugin({ __DEV__: isDev })],
+    plugins: [rawSvgPlugin, stageIconsEsbuildPlugin(root), pruneBranchesPlugin({ __DEV__: isDev })],
     logLevel: "info",
   });
 
@@ -72,12 +74,18 @@ await buildDts({
 
 const prodBundle = await readFile(join(outdir, "index.mjs"), "utf8");
 const devBundle = await readFile(join(outdir, "index.dev.mjs"), "utf8");
+const toolsProdBundle = await readFile(join(outdir, "tools.mjs"), "utf8");
+const toolsDevBundle = await readFile(join(outdir, "tools.dev.mjs"), "utf8");
 const reactProdBundle = await readFile(join(outdir, "react.mjs"), "utf8");
 const reactDevBundle = await readFile(join(outdir, "react.dev.mjs"), "utf8");
 assert(!/process\.env|__DEV__/.test(prodBundle), "Dev token leaked into index.mjs");
 assert(!/process\.env|__DEV__/.test(devBundle), "Unresolved env token leaked into index.dev.mjs");
+assert(!/process\.env|__DEV__/.test(toolsProdBundle), "Dev token leaked into tools.mjs");
+assert(!/process\.env|__DEV__/.test(toolsDevBundle), "Unresolved env token leaked into tools.dev.mjs");
 assert(!/process\.env|__DEV__/.test(reactProdBundle), "Dev token leaked into react.mjs");
 assert(!/process\.env|__DEV__/.test(reactDevBundle), "Unresolved env token leaked into react.dev.mjs");
+assert(prodBundle.includes(".i-lucide-sun"), "index.mjs must inline generated UnoCSS icon styles");
+assert(toolsProdBundle.includes('"@embra/stage"'), "tools.mjs must externally import @embra/stage");
 assert(
   reactProdBundle.includes('"@embra/stage"') && reactProdBundle.includes('"react"'),
   "react.mjs must externally import @embra/stage and react",

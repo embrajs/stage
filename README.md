@@ -27,10 +27,11 @@ Isolated component workbench for developing and verifying UI, built for AI agent
 npm add -D @embra/stage
 ```
 
-| Entry Point          | Exports                                                                                       | Notes                                             |
-| -------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `@embra/stage`       | `createStage`, `defineStage`, `createDefineStage`, `ctrl`, `domRenderer`, `isStageDefinition` | Core browser runtime + `@embra/dom` renderer      |
-| `@embra/stage/react` | `defineStage`, `reactRenderer`, `createReactRenderer`, `ctrl`, `createDefineStage`            | Optional peer deps: `react`, `react-dom` (`>=18`) |
+| Entry Point          | Exports                                                                                                     | Notes                                             |
+| -------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `@embra/stage`       | `createStage`, `defineStage`, `createDefineStage`, `defineTool`, `ctrl`, `domRenderer`, `isStageDefinition` | Core browser runtime + `@embra/dom` renderer      |
+| `@embra/stage/tools` | `stylesTool`, `themeTool`, `dirTool`, `localeTool`, `viewportTool`                                          | Built-in tree-shakable toolbar slot plugins       |
+| `@embra/stage/react` | `defineStage`, `reactRenderer`, `createReactRenderer`, `ctrl`, `createDefineStage`                          | Optional peer deps: `react`, `react-dom` (`>=18`) |
 
 ## Quick Start
 
@@ -48,26 +49,38 @@ npm add -D @embra/stage
 
 ```ts
 import { createStage } from "@embra/stage";
+import { dirTool, localeTool, stylesTool, themeTool, viewportTool } from "@embra/stage/tools";
 
 createStage({
   target: document.getElementById("app"),
   root: "stages", // Optional fixed root prefix stripped when deriving stage IDs
+  layout: "centered", // Global default layout inherited by all stages & scenes
   stages: import.meta.glob("./stages/**/*.stage.{ts,tsx}"),
-  envs: [
-    { id: "unstyled", label: "Unstyled" },
-    { id: "light", label: "Light", load: () => import("./stages/theme.css") },
-    {
-      id: "dark",
-      label: "Dark",
-      load: () => import("./stages/theme.css"),
-      attrs: { "data-theme": "dark" },
-    },
-    { id: "rtl", label: "RTL", load: () => import("./stages/theme.css"), attrs: { dir: "rtl" } },
-  ],
+  toolbar: {
+    start: [
+      [
+        stylesTool([
+          { id: "unstyled", label: "Unstyled" },
+          { id: "styled", label: "Styled", load: () => import("./stages/theme.css") },
+        ]),
+        themeTool(),
+      ],
+      [
+        dirTool(),
+        localeTool({
+          options: [
+            { value: "en", label: "EN" },
+            { value: "zh", label: "中文" },
+          ],
+        }),
+      ],
+    ],
+    center: [viewportTool()],
+  },
 });
 ```
 
-Keep `import.meta.glob` lazy (without `{ eager: true }`) so Shell windows never execute `.stage.*` modules. Environment stylesheets loaded via `env.load()` stay out of `env=unstyled` when CSS code splitting is enabled.
+Keep `import.meta.glob` lazy (without `{ eager: true }`) so Shell windows never execute `.stage.*` modules. Stylesheets loaded via `stylesTool` or `setup` only execute in Canvas/Check frames and stay out of `g.styles=unstyled` when CSS code splitting is enabled.
 
 ### 2. Define a DOM Stage (`stages/button.stage.ts`)
 
@@ -147,11 +160,11 @@ All control keys are strictly whitelisted against the active scene schema; non-d
 
 ## URL Modes
 
-| URL                                                          | Mode       | Behavior                                                                                                                                    |
-| ------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `?stage=<id>&scene=<name>&env=<id>&w=<px>&h=<px>&c.<k>=<v>`  | **Shell**  | Default workbench UI with sidebar tree, toolbar presets, resizable iframe, Controls, Diagnostics, and **Copy for Agent**                    |
-| `?canvas=1&stage=<id>&scene=<name>&env=<id>&c.<k>=<v>`       | **Canvas** | Isolated scene in real document viewport with zero Shell UI or styles                                                                       |
-| `?check=1&stage=<id>&filter=<substr>&env=<id>&w=<px>&h=<px>` | **Check**  | Sequential runner in visible non-zero iframes (`1024×768` default); writes JSON report to `<pre id="stage-report" data-stage-check="done">` |
+| URL                                                           | Mode       | Behavior                                                                                                                                    |
+| ------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `?stage=<id>&scene=<name>&g.<k>=<v>&w=<px>&h=<px>&c.<k>=<v>`  | **Shell**  | Default workbench UI with sidebar tree, sidebar preferences footer, configurable toolbar slots, fixed core actions, Controls & Diagnostics  |
+| `?canvas=1&stage=<id>&scene=<name>&g.<k>=<v>&c.<k>=<v>`       | **Canvas** | Isolated scene in real document viewport with zero Shell UI or styles                                                                       |
+| `?check=1&stage=<id>&filter=<substr>&g.<k>=<v>&w=<px>&h=<px>` | **Check**  | Sequential runner in visible non-zero iframes (`1024×768` default); writes JSON report to `<pre id="stage-report" data-stage-check="done">` |
 
 In `?check=1`, `stage=button` matches only `stageId === "button"`, while a trailing slash (`stage=button/`) matches the directory prefix (`stageId.startsWith("button/")`). Scene names must not contain `/`.
 
@@ -159,13 +172,13 @@ In `?check=1`, `stage=button` matches only `stageId === "button"`, while a trail
 
 Available in both Shell and Canvas windows (all methods return a `Promise`):
 
-| Method                  | Semantics                                                                                              |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| `list()`                | Discovers stages, scenes, control schemas, standalone Canvas URLs, and `fileErrors` in isolated frames |
-| `status()`              | Returns `{ stage, scene, env, viewport, mounted, controls, errors, leakTracking, leakCount, leaks }`   |
-| `set(patch \| null)`    | Applies a partial control update (or `null` to reset defaults) and awaits frame settle                 |
-| `mount()` / `unmount()` | Mounts/unmounts the active scene; `unmount()` finalizes `leakCount` and `leaks`                        |
-| `check(options?)`       | Programmatic check runner matching `?check=1` report format                                            |
+| Method                  | Semantics                                                                                                |
+| ----------------------- | -------------------------------------------------------------------------------------------------------- |
+| `list()`                | Discovers stages, scenes, control schemas, standalone Canvas URLs, and `fileErrors` in isolated frames   |
+| `status()`              | Returns `{ stage, scene, globals, viewport, mounted, controls, errors, leakTracking, leakCount, leaks }` |
+| `set(patch \| null)`    | Applies a partial control update (or `null` to reset defaults) and awaits frame settle                   |
+| `mount()` / `unmount()` | Mounts/unmounts the active scene; `unmount()` finalizes `leakCount` and `leaks`                          |
+| `check(options?)`       | Programmatic check runner matching `?check=1` report format                                              |
 
 `leakTracking` probes whether `@embra/disposable/debug` tracking is active in the current build (`"active"` in dev for DOM stages, `"inactive"` in production builds where dev diagnostics are pruned, and `"not-applicable"` for React/non-scope renderers).
 

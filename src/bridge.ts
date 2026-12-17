@@ -1,4 +1,4 @@
-import type { ControlSchema, StageLayout, StageStatus } from "./types";
+import type { ControlSchema, StageLayout, StageStatus, ViewportConfig } from "./types";
 
 const BRIDGE_SYMBOL = Symbol.for("@embra/stage/bridge");
 
@@ -27,6 +27,10 @@ export interface DiscoveryPayload {
 export interface CanvasSceneSchemaPayload {
   readonly title: string;
   readonly layout: StageLayout;
+  readonly stageGlobals?: Readonly<Record<string, unknown>>;
+  readonly sceneGlobals?: Readonly<Record<string, unknown>>;
+  readonly stageViewport?: ViewportConfig;
+  readonly sceneViewport?: ViewportConfig;
   readonly scenes: readonly {
     readonly name: string;
     readonly layout?: StageLayout;
@@ -36,8 +40,15 @@ export interface CanvasSceneSchemaPayload {
   readonly controls: ControlSchema;
 }
 
+export interface CanvasReadyResult {
+  readonly controls?: Readonly<Record<string, unknown>>;
+  readonly globals?: Readonly<Record<string, unknown>>;
+  readonly deferMount?: boolean;
+}
+
 export interface CanvasHostHandle {
   setControls(patch: Record<string, unknown> | null): Promise<StageStatus>;
+  setGlobals(values: Readonly<Record<string, unknown>>): Promise<StageStatus>;
   mount(): Promise<StageStatus>;
   unmount(): Promise<StageStatus>;
   status(): Promise<StageStatus>;
@@ -45,7 +56,7 @@ export interface CanvasHostHandle {
 
 export interface HostBridgeChannel {
   onDiscoverResult?(payload: DiscoveryPayload): void;
-  onCanvasReady?(payload: CanvasSceneSchemaPayload, handle: CanvasHostHandle): Promise<Record<string, unknown>>;
+  onCanvasReady?(payload: CanvasSceneSchemaPayload, handle: CanvasHostHandle): Promise<CanvasReadyResult>;
   onControlsFromComponent?(patch: Record<string, unknown>): void;
   onStatusChange?(status: StageStatus): void;
 }

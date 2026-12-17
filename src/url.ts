@@ -1,5 +1,6 @@
 import { parseControlFromUrl, serializeControlValue } from "./controls";
-import type { ControlSchema, StageLoader } from "./types";
+import { serializeGlobalValue } from "./globals";
+import type { ControlSchema, StageLoader, StageTool } from "./types";
 
 export interface NormalizedStageEntry {
   readonly id: string;
@@ -94,10 +95,10 @@ export interface ParsedStageUrl {
   readonly frame: string | null;
   readonly stage: string | null;
   readonly scene: string | null;
-  readonly env: string | null;
   readonly filter: string | null;
   readonly width: number | null;
   readonly height: number | null;
+  readonly globalsRaw: Readonly<Record<string, string>>;
   readonly controlsRaw: Readonly<Record<string, string>>;
 }
 
@@ -112,9 +113,12 @@ export function parseStageUrl(search: string): ParsedStageUrl {
   const params = new URLSearchParams(search);
   const mode: StageMode = params.get("check") === "1" ? "check" : params.get("canvas") === "1" ? "canvas" : "shell";
 
+  const globalsRaw: Record<string, string> = Object.create(null);
   const controlsRaw: Record<string, string> = Object.create(null);
   for (const [key, value] of params.entries()) {
-    if (key.startsWith("c.") && key.length > 2) {
+    if (key.startsWith("g.") && key.length > 2) {
+      globalsRaw[key.slice(2)] = value;
+    } else if (key.startsWith("c.") && key.length > 2) {
       controlsRaw[key.slice(2)] = value;
     }
   }
@@ -126,10 +130,10 @@ export function parseStageUrl(search: string): ParsedStageUrl {
     frame: params.get("frame"),
     stage: params.get("stage"),
     scene: params.get("scene"),
-    env: params.get("env"),
     filter: params.get("filter"),
     width: parsePositiveInt(params.get("w")),
     height: parsePositiveInt(params.get("h")),
+    globalsRaw,
     controlsRaw,
   };
 }
@@ -149,19 +153,7 @@ export function parseControlsFromUrl(
   return result;
 }
 
-const STAGE_MANAGED_KEYS = [
-  "canvas",
-  "check",
-  "discover",
-  "embedded",
-  "frame",
-  "stage",
-  "scene",
-  "env",
-  "filter",
-  "w",
-  "h",
-];
+const STAGE_MANAGED_KEYS = ["canvas", "check", "discover", "embedded", "frame", "stage", "scene", "filter", "w", "h"];
 
 function clearStageParams(url: URL): void {
   for (const key of STAGE_MANAGED_KEYS) {
@@ -169,12 +161,37 @@ function clearStageParams(url: URL): void {
   }
   const toDelete: string[] = [];
   for (const key of url.searchParams.keys()) {
-    if (key.startsWith("c.")) {
+    if (key.startsWith("c.") || key.startsWith("g.")) {
       toDelete.push(key);
     }
   }
   for (const key of toDelete) {
     url.searchParams.delete(key);
+  }
+}
+
+function appendGlobalParams(
+  url: URL,
+  tools: readonly StageTool<any>[] | undefined,
+  globals: Readonly<Record<string, unknown>> | undefined,
+  baselineGlobals: Readonly<Record<string, unknown>> | undefined,
+): void {
+  if (!globals) return;
+  if (tools && tools.length > 0) {
+    for (const tool of tools) {
+      if (!Object.hasOwn(globals, tool.id)) continue;
+      const base = baselineGlobals && Object.hasOwn(baselineGlobals, tool.id) ? baselineGlobals[tool.id] : tool.initial;
+      if (!Object.is(globals[tool.id], base)) {
+        url.searchParams.set(`g.${tool.id}`, serializeGlobalValue(tool, globals[tool.id]));
+      }
+    }
+    return;
+  }
+  for (const key of Object.keys(globals)) {
+    const val = globals[key];
+    if (val !== undefined) {
+      url.searchParams.set(`g.${key}`, String(val));
+    }
   }
 }
 
@@ -197,7 +214,9 @@ function appendControlParams(
 export interface ShellUrlParams {
   readonly stage?: string | null;
   readonly scene?: string | null;
-  readonly env?: string | null;
+  readonly tools?: readonly StageTool<any>[];
+  readonly baselineGlobals?: Readonly<Record<string, unknown>>;
+  readonly globals?: Readonly<Record<string, unknown>>;
   readonly width?: number | null;
   readonly height?: number | null;
   readonly schema?: ControlSchema;
@@ -209,7 +228,7 @@ export function buildShellUrl(baseHref: string, params: ShellUrlParams): string 
   clearStageParams(url);
   if (params.stage) url.searchParams.set("stage", params.stage);
   if (params.scene) url.searchParams.set("scene", params.scene);
-  if (params.env) url.searchParams.set("env", params.env);
+  appendGlobalParams(url, params.tools, params.globals, params.baselineGlobals);
   if (params.width && params.width > 0) url.searchParams.set("w", String(Math.round(params.width)));
   if (params.height && params.height > 0) url.searchParams.set("h", String(Math.round(params.height)));
   appendControlParams(url, params.schema, params.controls);
@@ -219,7 +238,9 @@ export function buildShellUrl(baseHref: string, params: ShellUrlParams): string 
 export interface CanvasUrlParams {
   readonly stage?: string | null;
   readonly scene?: string | null;
-  readonly env?: string | null;
+  readonly tools?: readonly StageTool<any>[];
+  readonly baselineGlobals?: Readonly<Record<string, unknown>>;
+  readonly globals?: Readonly<Record<string, unknown>>;
   readonly schema?: ControlSchema;
   readonly controls?: Readonly<Record<string, unknown>>;
 }
@@ -230,7 +251,7 @@ export function buildCanvasUrl(baseHref: string, params: CanvasUrlParams): strin
   url.searchParams.set("canvas", "1");
   if (params.stage) url.searchParams.set("stage", params.stage);
   if (params.scene) url.searchParams.set("scene", params.scene);
-  if (params.env) url.searchParams.set("env", params.env);
+  appendGlobalParams(url, params.tools, params.globals, params.baselineGlobals);
   appendControlParams(url, params.schema, params.controls);
   return url.toString();
 }
@@ -252,7 +273,8 @@ export function buildInternalIframeUrl(baseHref: string, params: InternalIframeU
 export interface CheckUrlParams {
   readonly stage?: string | null;
   readonly filter?: string | null;
-  readonly env?: string | null;
+  readonly tools?: readonly StageTool<any>[];
+  readonly globals?: Readonly<Record<string, unknown>>;
   readonly width?: number | null;
   readonly height?: number | null;
 }
@@ -263,7 +285,7 @@ export function buildCheckUrl(baseHref: string, params: CheckUrlParams): string 
   url.searchParams.set("check", "1");
   if (params.stage) url.searchParams.set("stage", params.stage);
   if (params.filter) url.searchParams.set("filter", params.filter);
-  if (params.env) url.searchParams.set("env", params.env);
+  appendGlobalParams(url, params.tools, params.globals, undefined);
   if (params.width && params.width > 0) url.searchParams.set("w", String(Math.round(params.width)));
   if (params.height && params.height > 0) url.searchParams.set("h", String(Math.round(params.height)));
   return url.toString();

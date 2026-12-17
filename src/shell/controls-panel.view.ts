@@ -1,7 +1,6 @@
 import { bindChecked, bindValue, each, el, type View, type ViewScope, view, when } from "@embra/dom";
 import { computed, type Readable, withSetter } from "@embra/reactivity";
 import type { ControlSchema } from "../types";
-import { chevronDownIcon } from "./icons";
 
 export interface ControlsPanelProps {
   readonly schema$: Readable<ControlSchema>;
@@ -71,7 +70,11 @@ export function ControlsPanel(props: ControlsPanelProps): View<HTMLElement> {
               },
               ...def.options.map((opt, idx) => el("option", { value: String(idx) }, String(opt))),
             ),
-            el("span", { className: "select-chevron" }, chevronDownIcon()),
+            el(
+              "span",
+              { className: "select-chevron" },
+              el("span", { className: "st-icon i-lucide-chevron-down", attrs: { "aria-hidden": "true" } }),
+            ),
           ),
         );
       }

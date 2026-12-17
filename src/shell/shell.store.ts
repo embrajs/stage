@@ -1,10 +1,29 @@
 import { type Disposer, type OwnedScope, scope } from "@embra/disposable";
+import { listen } from "@embra/dom";
 import { computed, type Readable, writable } from "@embra/reactivity";
 import { type CanvasHostHandle, registerHostBridgeChannel } from "../bridge";
 import { discoverStages, runCheck } from "../check";
 import { diffNonDefaultControls, resolveControlValues } from "../controls";
 import { formatCopyForAgent } from "../copy-for-agent";
-import type { CheckOptions, ControlSchema, CreateStageOptions, StageEnv, StageGlobalApi, StageStatus } from "../types";
+import {
+  coerceGlobalValue,
+  collectStatefulTools,
+  getBaselineGlobals,
+  type NormalizedViewport,
+  normalizeViewportConfig,
+  parseGlobalsFromRaw,
+  resolveGlobals,
+} from "../globals";
+import type {
+  CheckOptions,
+  ControlSchema,
+  CreateStageOptions,
+  StageGlobalApi,
+  StageStatus,
+  StageTool,
+  ToolbarConfig,
+  ToolShellContext,
+} from "../types";
 import {
   buildCanvasUrl,
   buildInternalIframeUrl,
@@ -13,7 +32,10 @@ import {
   type ParsedStageUrl,
   parseControlsFromUrl,
 } from "../url";
-import type { CanvasBackdrop, ShellTheme, StageMetaState } from "./types";
+import { createToolUi } from "./tool-ui";
+import type { CanvasBackdrop, ShellTheme, ShellThemeMode, StageMetaState } from "./types";
+
+const PREFS_STORAGE_KEY = "@embra/stage:prefs";
 
 let shellFrameCounter = 0;
 function nextShellFrameId(): string {
@@ -21,11 +43,15 @@ function nextShellFrameId(): string {
   return `shell-${Date.now()}-${shellFrameCounter}`;
 }
 
-function defaultStatus(stage: string | null, scene: string | null, env: string | null): StageStatus {
+function defaultStatus(
+  stage: string | null,
+  scene: string | null,
+  globals: Readonly<Record<string, unknown>>,
+): StageStatus {
   return {
     stage,
     scene,
-    env,
+    globals: { ...globals },
     viewport: { width: 0, height: 0 },
     mounted: false,
     controls: {},
@@ -44,15 +70,51 @@ function applyOverridesForSchema(
   return diffNonDefaultControls(schema, resolved);
 }
 
+interface StoredPrefs {
+  readonly shellThemeMode: ShellThemeMode;
+  readonly backdrop: CanvasBackdrop;
+}
+
+function readStoredPrefs(win: Window): StoredPrefs {
+  const fallback: StoredPrefs = { shellThemeMode: "system", backdrop: "auto" };
+  try {
+    const raw = win.localStorage?.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as { shellThemeMode?: unknown; backdrop?: unknown };
+    const shellThemeMode: ShellThemeMode =
+      parsed.shellThemeMode === "light" || parsed.shellThemeMode === "dark" || parsed.shellThemeMode === "system"
+        ? parsed.shellThemeMode
+        : "system";
+    const backdrop: CanvasBackdrop =
+      parsed.backdrop === "auto" ||
+      parsed.backdrop === "light" ||
+      parsed.backdrop === "dark" ||
+      parsed.backdrop === "grid"
+        ? parsed.backdrop
+        : "auto";
+    return { shellThemeMode, backdrop };
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStoredPrefs(win: Window, prefs: StoredPrefs): void {
+  try {
+    win.localStorage?.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore restricted storage environments
+  }
+}
+
 export interface ShellStore {
   readonly scope: OwnedScope;
-  readonly envs: readonly StageEnv[];
+  readonly toolbar: ToolbarConfig;
   readonly activeStageId$: Readable<string | null>;
   readonly activeSceneName$: Readable<string | null>;
-  readonly activeEnvId$: Readable<string | null>;
   readonly viewportWidth$: Readable<number | null>;
   readonly viewportHeight$: Readable<number | null>;
   readonly inspectorOpen$: Readable<boolean>;
+  readonly shellThemeMode$: Readable<ShellThemeMode>;
   readonly shellTheme$: Readable<ShellTheme>;
   readonly backdrop$: Readable<CanvasBackdrop>;
   readonly stageMetaMap$: Readable<ReadonlyMap<string, StageMetaState>>;
@@ -61,16 +123,19 @@ export interface ShellStore {
   readonly iframeSrc$: Readable<string>;
   readonly canvasUrl$: Readable<string>;
   readonly controlValues$: Readable<Record<string, unknown>>;
+  readonly globals$: Readable<Record<string, unknown>>;
   readonly api: StageGlobalApi & { dispose(): void };
   selectStage(stageId: string, sceneName?: string | null): void;
-  selectEnv(envId: string): void;
-  setViewportPreset(width: number | null): void;
+  setViewport(width: number | null, height?: number | null): void;
   setViewportWidth(width: number): void;
   commitViewport(): void;
   setPatch(patch: Record<string, unknown> | null): Promise<StageStatus>;
+  setGlobal(id: string, value: unknown): void;
+  resetGlobal(id: string): void;
+  getToolContext<T>(tool: StageTool<T>, compact$?: Readable<boolean>): ToolShellContext<T>;
   toggleMount(): void;
   setBackdrop(next: CanvasBackdrop): void;
-  toggleTheme(): void;
+  setShellThemeMode(mode: ShellThemeMode): void;
   toggleInspector(): void;
   copyForAgent(): void;
   startBackgroundDiscovery(): void;
@@ -82,11 +147,16 @@ export function createShellStore(
   parsed: ParsedStageUrl,
   currentWindow: Window,
 ): ShellStore {
-  const envs = options.envs ?? [];
-  const initialStage = parsed.stage && catalog.byId.has(parsed.stage) ? parsed.stage : (catalog.entries[0]?.id ?? null);
-  const initialEnv = parsed.env && envs.some((e) => e.id === parsed.env) ? parsed.env : (envs[0]?.id ?? null);
+  const toolbar: ToolbarConfig = options.toolbar ?? {};
+  const statefulTools = collectStatefulTools(toolbar);
+  const statefulById = new Map<string, StageTool<any>>();
+  for (const tool of statefulTools) {
+    statefulById.set(tool.id, tool);
+  }
 
+  const initialStage = parsed.stage && catalog.byId.has(parsed.stage) ? parsed.stage : (catalog.entries[0]?.id ?? null);
   const shellScope = scope({ name: "stage:shell" });
+  const storedPrefs = readStoredPrefs(currentWindow);
 
   const initialMeta = new Map<string, StageMetaState>();
   if (options.manifest) {
@@ -101,19 +171,66 @@ export function createShellStore(
     }
   }
 
+  const globalViewport = normalizeViewportConfig(options.viewport);
+  const hasUrlViewport = parsed.width !== null || parsed.height !== null;
+  const initialGlobalOverrides = parseGlobalsFromRaw(statefulTools, parsed.globalsRaw).values;
+
   const activeStageId$ = shellScope.use(writable<string | null>(initialStage));
   const activeSceneName$ = shellScope.use(writable<string | null>(parsed.scene));
-  const activeEnvId$ = shellScope.use(writable<string | null>(initialEnv));
-  const viewportWidth$ = shellScope.use(writable<number | null>(parsed.width));
-  const viewportHeight$ = shellScope.use(writable<number | null>(parsed.height));
+  const sceneViewport$ = shellScope.use(writable<NormalizedViewport>(globalViewport));
+  const userViewportOverride$ = shellScope.use(
+    writable<NormalizedViewport | null>(hasUrlViewport ? { width: parsed.width, height: parsed.height } : null),
+  );
+  const viewportWidth$ = shellScope.use(
+    computed(() => {
+      const override = userViewportOverride$.get();
+      return override ? override.width : sceneViewport$.get().width;
+    }),
+  );
+  const viewportHeight$ = shellScope.use(
+    computed(() => {
+      const override = userViewportOverride$.get();
+      return override ? override.height : sceneViewport$.get().height;
+    }),
+  );
+
+  const activeStageGlobals$ = shellScope.use(writable<Readonly<Record<string, unknown>> | undefined>(undefined));
+  const activeSceneGlobals$ = shellScope.use(writable<Readonly<Record<string, unknown>> | undefined>(undefined));
+  const baselineGlobals$ = shellScope.use(
+    computed(() => getBaselineGlobals(statefulTools, activeStageGlobals$.get(), activeSceneGlobals$.get())),
+  );
+  const userGlobalOverrides$ = shellScope.use(writable<Record<string, unknown>>(initialGlobalOverrides));
+  const globals$ = shellScope.use(
+    computed(() => resolveGlobals(statefulTools, baselineGlobals$.get(), userGlobalOverrides$.get())),
+  );
+
   const inspectorOpen$ = shellScope.use(writable<boolean>(true));
-  const shellTheme$ = shellScope.use(writable<ShellTheme>("light"));
-  const backdrop$ = shellScope.use(writable<CanvasBackdrop>("auto"));
+  const shellThemeMode$ = shellScope.use(writable<ShellThemeMode>(storedPrefs.shellThemeMode));
+  const prefersDark$ = shellScope.use(writable<boolean>(false));
+  const mediaQuery = currentWindow.matchMedia?.("(prefers-color-scheme: dark)");
+  if (mediaQuery) {
+    prefersDark$.set(mediaQuery.matches);
+    shellScope.use(
+      listen(mediaQuery, "change", (e) => {
+        prefersDark$.set(e.matches);
+      }),
+    );
+  }
+  const shellTheme$ = shellScope.use(
+    computed<ShellTheme>(() => {
+      const mode = shellThemeMode$.get();
+      if (mode === "system") return prefersDark$.get() ? "dark" : "light";
+      return mode;
+    }),
+  );
+  const backdrop$ = shellScope.use(writable<CanvasBackdrop>(storedPrefs.backdrop));
 
   const stageMetaMap$ = shellScope.use(writable<ReadonlyMap<string, StageMetaState>>(initialMeta));
   const activeSchema$ = shellScope.use(writable<ControlSchema>({}));
   const overrides$ = shellScope.use(writable<Record<string, unknown>>({}));
-  const canvasStatus$ = shellScope.use(writable<StageStatus>(defaultStatus(initialStage, parsed.scene, initialEnv)));
+  const canvasStatus$ = shellScope.use(
+    writable<StageStatus>(defaultStatus(initialStage, parsed.scene, globals$.get())),
+  );
   const iframeSrc$ = shellScope.use(writable<string>(""));
 
   const canvasUrl$ = shellScope.use(
@@ -121,7 +238,9 @@ export function createShellStore(
       buildCanvasUrl(currentWindow.location.href, {
         stage: activeStageId$.get(),
         scene: activeSceneName$.get(),
-        env: activeEnvId$.get(),
+        tools: statefulTools,
+        baselineGlobals: baselineGlobals$.get(),
+        globals: globals$.get(),
         schema: activeSchema$.get(),
         controls: canvasStatus$.get().controls,
       }),
@@ -129,6 +248,7 @@ export function createShellStore(
   );
   const controlValues$ = shellScope.use(computed(() => canvasStatus$.get().controls));
 
+  const toolUi = createToolUi();
   const liveLoadedStages = new Set<string>();
   let disposed = false;
 
@@ -144,7 +264,9 @@ export function createShellStore(
     const nextUrl = buildShellUrl(currentWindow.location.href, {
       stage: activeStageId$.get(),
       scene: activeSceneName$.get(),
-      env: activeEnvId$.get(),
+      tools: statefulTools,
+      baselineGlobals: baselineGlobals$.get(),
+      globals: globals$.get(),
       width: viewportWidth$.get(),
       height: viewportHeight$.get(),
       schema: activeSchema$.get(),
@@ -162,7 +284,6 @@ export function createShellStore(
     activeHandle = null;
     const stageId = activeStageId$.get();
     const sceneName = activeSceneName$.get();
-    const envId = activeEnvId$.get();
 
     if (!stageId) {
       iframeSrc$.set("about:blank");
@@ -192,6 +313,11 @@ export function createShellStore(
             activeSceneName$.set(payload.activeScene);
           }
           activeSchema$.set(payload.controls);
+          activeStageGlobals$.set(payload.stageGlobals);
+          activeSceneGlobals$.set(payload.sceneGlobals);
+          sceneViewport$.set(
+            normalizeViewportConfig(payload.sceneViewport ?? payload.stageViewport ?? options.viewport),
+          );
 
           let baseOverrides = { ...overrides$.get() };
           if (pendingRawUrlControls) {
@@ -205,15 +331,16 @@ export function createShellStore(
           const cleanOverrides = applyOverridesForSchema(payload.controls, baseOverrides);
           overrides$.set(cleanOverrides);
           const fullValues = resolveControlValues(payload.controls, cleanOverrides);
+          const resolvedGlobals = globals$.get();
           canvasStatus$.set({
             ...canvasStatus$.get(),
             stage: stageId,
             scene: payload.activeScene,
-            env: envId,
+            globals: resolvedGlobals,
             controls: fullValues,
           });
           syncUrl();
-          return fullValues;
+          return { controls: fullValues, globals: resolvedGlobals };
         },
         onControlsFromComponent(patch) {
           if (frameId !== activeFrameId) return;
@@ -235,7 +362,9 @@ export function createShellStore(
       buildInternalIframeUrl(currentWindow.location.href, {
         stage: stageId,
         scene: sceneName,
-        env: envId,
+        tools: statefulTools,
+        baselineGlobals: baselineGlobals$.get(),
+        globals: globals$.get(),
         embedded: true,
         frame: frameId,
       }),
@@ -249,26 +378,67 @@ export function createShellStore(
     pendingRawUrlControls = null;
     overrides$.set({});
     activeSchema$.set({});
+    activeStageGlobals$.set(undefined);
+    activeSceneGlobals$.set(undefined);
+    sceneViewport$.set(globalViewport);
     activeStageId$.set(stageId);
     const meta = stageMetaMap$.get().get(stageId);
     activeSceneName$.set(sceneName ?? meta?.scenes[0] ?? null);
-    canvasStatus$.set(defaultStatus(stageId, activeSceneName$.get(), activeEnvId$.get()));
+    canvasStatus$.set(defaultStatus(stageId, activeSceneName$.get(), globals$.get()));
     syncUrl();
     connectIframe();
   };
 
-  const selectEnv = (envId: string): void => {
-    if (activeEnvId$.get() === envId) return;
-    activeEnvId$.set(envId);
+  const pushOrReloadGlobal = (tool: StageTool<any>): void => {
+    const nextGlobals = globals$.get();
+    canvasStatus$.set({ ...canvasStatus$.get(), globals: nextGlobals });
     syncUrl();
-    connectIframe();
-  };
-
-  const setViewportPreset = (width: number | null): void => {
-    viewportWidth$.set(width);
-    if (width === null) {
-      viewportHeight$.set(null);
+    if (tool.reload) {
+      connectIframe();
+      return;
     }
+    if (activeHandle) {
+      const frameSnapshot = activeFrameId;
+      void activeHandle.setGlobals(nextGlobals).then((st) => {
+        if (frameSnapshot === activeFrameId) {
+          canvasStatus$.set(st);
+        }
+      });
+    }
+  };
+
+  const setGlobal = (id: string, value: unknown): void => {
+    const tool = statefulById.get(id);
+    if (!tool) return;
+    const parsedVal = coerceGlobalValue(tool, value);
+    if (!parsedVal.ok) return;
+    const current = globals$.get()[id];
+    if (Object.is(current, parsedVal.value)) return;
+    const nextOverrides = { ...userGlobalOverrides$.get() };
+    const baseline = baselineGlobals$.get()[id];
+    if (Object.is(parsedVal.value, baseline)) {
+      delete nextOverrides[id];
+    } else {
+      nextOverrides[id] = parsedVal.value;
+    }
+    userGlobalOverrides$.set(nextOverrides);
+    pushOrReloadGlobal(tool);
+  };
+
+  const resetGlobal = (id: string): void => {
+    const tool = statefulById.get(id);
+    if (!tool) return;
+    const currentOverrides = userGlobalOverrides$.get();
+    if (!Object.hasOwn(currentOverrides, id)) return;
+    const nextOverrides = { ...currentOverrides };
+    delete nextOverrides[id];
+    userGlobalOverrides$.set(nextOverrides);
+    pushOrReloadGlobal(tool);
+  };
+
+  const setViewport = (width: number | null, height?: number | null): void => {
+    const nextHeight = height === undefined ? (width === null ? null : viewportHeight$.get()) : height;
+    userViewportOverride$.set({ width, height: nextHeight });
     syncUrl();
   };
 
@@ -293,8 +463,34 @@ export function createShellStore(
     return canvasStatus$.get();
   };
 
+  const defaultCompact$ = shellScope.use(writable(false));
+
+  const getToolContext = <T>(
+    tool: StageTool<T>,
+    compact$: Readable<boolean> = defaultCompact$,
+  ): ToolShellContext<T> => ({
+    value$: computed(() => globals$.get()[tool.id] as T),
+    set: (val: T) => setGlobal(tool.id, val),
+    reset: () => resetGlobal(tool.id),
+    getGlobal: (id: string) => globals$.get()[id],
+    setGlobal,
+    viewportWidth$,
+    viewportHeight$,
+    setViewport,
+    status$: canvasStatus$,
+    compact$,
+    ui: toolUi,
+  });
+
+  const persistPrefs = (): void => {
+    writeStoredPrefs(currentWindow, {
+      shellThemeMode: shellThemeMode$.get(),
+      backdrop: backdrop$.get(),
+    });
+  };
+
   const api: StageGlobalApi & { dispose(): void } = {
-    list: () => discoverStages(options, undefined, activeEnvId$.get(), options.timeoutMs, currentWindow),
+    list: () => discoverStages(options, undefined, globals$.get(), options.timeoutMs, currentWindow),
     status: async () => (activeHandle ? activeHandle.status() : canvasStatus$.get()),
     set: setPatch,
     mount: async () => {
@@ -323,13 +519,13 @@ export function createShellStore(
 
   return {
     scope: shellScope,
-    envs,
+    toolbar,
     activeStageId$,
     activeSceneName$,
-    activeEnvId$,
     viewportWidth$,
     viewportHeight$,
     inspectorOpen$,
+    shellThemeMode$,
     shellTheme$,
     backdrop$,
     stageMetaMap$,
@@ -338,13 +534,18 @@ export function createShellStore(
     iframeSrc$,
     canvasUrl$,
     controlValues$,
+    globals$,
     api,
     selectStage,
-    selectEnv,
-    setViewportPreset,
-    setViewportWidth: (width: number) => viewportWidth$.set(width),
+    setViewport,
+    setViewportWidth: (width: number) => {
+      userViewportOverride$.set({ width, height: viewportHeight$.get() });
+    },
     commitViewport: syncUrl,
     setPatch,
+    setGlobal,
+    resetGlobal,
+    getToolContext,
     toggleMount: () => {
       if (canvasStatus$.get().mounted) {
         void api.unmount();
@@ -352,8 +553,14 @@ export function createShellStore(
         void api.mount();
       }
     },
-    setBackdrop: (next: CanvasBackdrop) => backdrop$.set(next),
-    toggleTheme: () => shellTheme$.set(shellTheme$.get() === "light" ? "dark" : "light"),
+    setBackdrop: (next: CanvasBackdrop) => {
+      backdrop$.set(next);
+      persistPrefs();
+    },
+    setShellThemeMode: (mode: ShellThemeMode) => {
+      shellThemeMode$.set(mode);
+      persistPrefs();
+    },
     toggleInspector: () => inspectorOpen$.set(!inspectorOpen$.get()),
     copyForAgent: () => {
       const stageId = activeStageId$.get();
@@ -363,7 +570,8 @@ export function createShellStore(
         stageId,
         file: entry?.file ?? null,
         sceneName: activeSceneName$.get(),
-        envId: activeEnvId$.get(),
+        tools: statefulTools,
+        baselineGlobals: baselineGlobals$.get(),
         width: viewportWidth$.get(),
         height: viewportHeight$.get(),
         schema: activeSchema$.get(),
@@ -381,7 +589,7 @@ export function createShellStore(
       });
       if (!needsDiscovery) return;
       void (async () => {
-        const { stages } = await discoverStages(options, undefined, initialEnv, options.timeoutMs, currentWindow);
+        const { stages } = await discoverStages(options, undefined, globals$.get(), options.timeoutMs, currentWindow);
         if (disposed || stages.length === 0) return;
         const nextMap = new Map(stageMetaMap$.get());
         for (const st of stages) {

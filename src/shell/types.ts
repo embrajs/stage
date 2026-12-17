@@ -2,6 +2,8 @@ import type { NormalizedStageEntry } from "../url";
 
 export type ShellTheme = "light" | "dark";
 
+export type ShellThemeMode = "system" | "light" | "dark";
+
 export type CanvasBackdrop = "auto" | "light" | "dark" | "grid";
 
 export interface StageMetaState {
@@ -19,9 +21,4 @@ export interface TreeFolder {
   readonly name: string;
   readonly folders: readonly TreeFolder[];
   readonly stages: readonly TreeStageItem[];
-}
-
-export interface ViewportPreset {
-  readonly label: string;
-  readonly width: number | null;
 }

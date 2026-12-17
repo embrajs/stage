@@ -124,6 +124,14 @@ describe("defineStage type inference & validation", () => {
     const badSceneLayout = defineStage({ scenes: { A: { layout: "wide" as never, render: () => null } } });
     expect(validateStageModule({ default: badSceneLayout }, "bad-scene-layout.stage.ts").ok).toBe(false);
 
+    const badViewport = defineStage({ viewport: -10, scenes: { A: () => null } });
+    expect(validateStageModule({ default: badViewport }, "bad-vp.stage.ts").ok).toBe(false);
+
+    const badSceneViewport = defineStage({
+      scenes: { A: { viewport: { width: 0 }, render: () => null } },
+    });
+    expect(validateStageModule({ default: badSceneViewport }, "bad-scene-vp.stage.ts").ok).toBe(false);
+
     const badSlash = defineStage({ scenes: { "a/b": () => null } });
     const res = validateStageModule({ default: badSlash }, "slash.stage.ts");
     expect(res.ok).toBe(false);
@@ -142,14 +150,22 @@ describe("defineStage type inference & validation", () => {
     expect(validateStageModule({ default: badCtrl }, "bad-ctrl.stage.ts").ok).toBe(false);
 
     const valid = defineStage({
+      globals: { theme: "dark" },
+      viewport: 375,
       scenes: {
         A: {
           layout: "padded",
+          globals: { dir: "rtl" },
+          viewport: { width: 390, height: 844 },
           controls: { text: ctrl.text("hi") },
           render: () => document.createElement("div"),
         },
       },
     });
     expect(validateStageModule({ default: valid }, "valid.stage.ts").ok).toBe(true);
+    expect(valid.globals).toEqual({ theme: "dark" });
+    expect(valid.viewport).toBe(375);
+    expect(valid.scenes.A.globals).toEqual({ dir: "rtl" });
+    expect(valid.scenes.A.viewport).toEqual({ width: 390, height: 844 });
   });
 });

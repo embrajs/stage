@@ -9,7 +9,15 @@ import {
   type RendererSession,
   type RenderParams,
 } from "@embra/stage";
-import { Component, createElement, type ErrorInfo, type ReactNode, StrictMode, useEffect } from "react";
+import {
+  Component,
+  type ComponentType,
+  createElement,
+  type ErrorInfo,
+  type ReactNode,
+  StrictMode,
+  useEffect,
+} from "react";
 import { createRoot } from "react-dom/client";
 
 export type * from "@embra/stage";
@@ -17,6 +25,7 @@ export { createDefineStage, ctrl };
 
 export interface ReactRendererOptions {
   readonly strictMode?: boolean;
+  readonly wrapper?: ComponentType<{ readonly children: ReactNode }>;
 }
 
 interface ErrorBoundaryProps {
@@ -59,6 +68,7 @@ function shallowEqualByKeys(prev: Record<string, unknown>, next: Record<string, 
 
 export function createReactRenderer(options?: ReactRendererOptions): Renderer<ReactNode, "args"> {
   const strictMode = options?.strictMode ?? false;
+  const Wrapper = options?.wrapper;
 
   return {
     mode: "args",
@@ -128,9 +138,11 @@ export function createReactRenderer(options?: ReactRendererOptions): Renderer<Re
       };
 
       const root = createRoot(container);
+      const hostEl = createElement(StageHost);
+      const wrapped = Wrapper ? createElement(Wrapper, null, hostEl) : hostEl;
       let tree: ReactNode = createElement(StageErrorBoundary, {
         onError: onBoundaryError,
-        children: createElement(StageHost),
+        children: wrapped,
       });
       if (strictMode) {
         tree = createElement(StrictMode, null, tree);

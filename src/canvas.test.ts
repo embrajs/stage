@@ -1,10 +1,12 @@
 import { scope } from "@embra/disposable";
 import { el, view } from "@embra/dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type CanvasSceneSchemaPayload, registerHostBridgeChannel } from "./bridge";
+import { type CanvasReadyResult, type CanvasSceneSchemaPayload, registerHostBridgeChannel } from "./bridge";
 import { runCanvasMode } from "./canvas";
 import { ctrl } from "./controls";
 import { defineStage } from "./dom-renderer";
+import { defineTool } from "./globals";
+import { stylesTool, themeTool } from "./tools/index";
 import type { CreateStageOptions, Renderer, StageStatus } from "./types";
 import { normalizeStageEntries, parseStageUrl } from "./url";
 
@@ -105,7 +107,7 @@ describe("canvas runtime", () => {
     });
     expect(payload.fileErrors).toHaveLength(0);
 
-    // Now discover all (including bad-def without stack, crash with string error, default title/layout)
+    // Now discover all (including bad-def without stack, crash with string error, inherited global layout)
     const onDiscoverAll = vi.fn();
     registerHostBridgeChannel("disc-2", { onDiscoverResult: onDiscoverAll }, parentWin);
     const bareStage = defineStage({
@@ -116,6 +118,7 @@ describe("canvas runtime", () => {
     const allOptions: CreateStageOptions = {
       target: null,
       root: "stages",
+      layout: "centered",
       stages: {
         "./stages/bare.stage.ts": async () => ({ default: bareStage }),
         "./stages/bad-def.stage.ts": async () => ({ default: { invalid: true } }),
@@ -138,7 +141,7 @@ describe("canvas runtime", () => {
     expect(onDiscoverAll.mock.calls[0][0].stages[0]).toMatchObject({
       id: "bare",
       title: "bare",
-      layout: "padded",
+      layout: "centered",
     });
     expect(onDiscoverAll.mock.calls[0][0].fileErrors).toHaveLength(3);
 
@@ -149,14 +152,13 @@ describe("canvas runtime", () => {
     expect((await api.unmount()).mounted).toBe(false);
   });
 
-  it("mounts standalone canvas with env, layout, URL controls, set, unmount leak detection, and remount", async () => {
-    const win = createTestWindow("?canvas=1&stage=button&scene=Playground&env=dark&c.label=World");
+  it("mounts standalone canvas with setup, tool globals, inherited layout, URL controls, leak detection, and remount", async () => {
+    const win = createTestWindow("?canvas=1&stage=button&scene=Playground&g.styles=styled&g.theme=dark&c.label=World");
     const target = win.document.createElement("div");
     win.document.body.appendChild(target);
 
     let leaked: ReturnType<typeof scope> | null = null;
     const stage = defineStage({
-      layout: "centered",
       scenes: {
         Playground: {
           controls: {
@@ -178,17 +180,27 @@ describe("canvas runtime", () => {
       },
     });
 
-    const envLoad = vi.fn(async () => {});
+    const setupFn = vi.fn(async (ctx) => {
+      ctx.document.documentElement.setAttribute("data-setup", "yes");
+    });
+    const styleLoad = vi.fn(async () => {});
     const options: CreateStageOptions = {
       target,
       root: "stages",
+      layout: "centered",
+      setup: setupFn,
       stages: {
         "./stages/button.stage.ts": async () => ({ default: stage }),
       },
-      envs: [
-        { id: "unstyled", label: "Unstyled" },
-        { id: "dark", label: "Dark", load: envLoad, attrs: { "data-theme": "dark" } },
-      ],
+      toolbar: {
+        start: [
+          stylesTool([
+            { id: "unstyled", label: "Unstyled" },
+            { id: "styled", label: "Styled", load: styleLoad },
+          ]),
+          themeTool(),
+        ],
+      },
     };
     const catalog = normalizeStageEntries(options.stages, options.root);
 
@@ -200,13 +212,16 @@ describe("canvas runtime", () => {
       win,
     );
 
-    expect(envLoad).toHaveBeenCalledTimes(1);
+    expect(setupFn).toHaveBeenCalledTimes(1);
+    expect(styleLoad).toHaveBeenCalledTimes(1);
+    expect(win.document.documentElement.getAttribute("data-setup")).toBe("yes");
     expect(win.document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(target.style.display).toBe("flex");
     expect(target.textContent).toBe("World");
 
     const st1 = await api.status();
     expect(st1.mounted).toBe(true);
+    expect(st1.globals).toEqual({ styles: "styled", theme: "dark" });
     expect(st1.controls).toEqual({ label: "World", leak: false });
     expect(st1.leakTracking).toBe("active");
     expect(st1.leakCount).toBeNull();
@@ -250,15 +265,19 @@ describe("canvas runtime", () => {
     expect(target2.style.padding).toBe("0px");
   });
 
-  it("handles embedded handshake, component writeback, status updates, and resize", async () => {
+  it("handles embedded handshake, live setGlobals updates with disposers, component writeback, and resize", async () => {
     const parentWin = {} as unknown as Window;
     const onControlsFromComponent = vi.fn();
     const statuses: StageStatus[] = [];
 
     let writeControl!: (next: string) => void;
     const stage = defineStage({
+      globals: { theme: "dark" },
+      viewport: 375,
       scenes: {
         Main: {
+          globals: { note: "scene-note" },
+          viewport: { width: 400, height: 700 },
           controls: { label: ctrl.text("Default") },
           render: ({ label }) => {
             writeControl = (next: string) => label.set(next);
@@ -268,14 +287,37 @@ describe("canvas runtime", () => {
       },
     });
 
-    let capturedHandle: { setControls(p: Record<string, unknown> | null): Promise<StageStatus> } | null = null;
+    const noteDisposer = vi.fn(() => {
+      throw new Error("disposer boom");
+    });
+    const noteTool = defineTool({
+      id: "note",
+      initial: "default",
+      apply: (val, ctx) => {
+        ctx.document.documentElement.setAttribute("data-note", val);
+        return val === "scene-note" ? noteDisposer : undefined;
+      },
+      render: () => null,
+    });
+    const passiveTool = defineTool({ id: "passive", initial: "a", render: () => null });
+
+    type HandleRef = {
+      setControls(p: Record<string, unknown> | null): Promise<StageStatus>;
+      setGlobals(v: Readonly<Record<string, unknown>>): Promise<StageStatus>;
+      status(): Promise<StageStatus>;
+    };
+    const handleBox: { current: HandleRef | null } = { current: null };
     registerHostBridgeChannel(
       "emb-1",
       {
         async onCanvasReady(payload, handle) {
           expect(payload.activeScene).toBe("Main");
-          capturedHandle = handle;
-          return { label: "FromShell" };
+          expect(payload.stageGlobals).toEqual({ theme: "dark" });
+          expect(payload.sceneGlobals).toEqual({ note: "scene-note" });
+          expect(payload.stageViewport).toBe(375);
+          expect(payload.sceneViewport).toEqual({ width: 400, height: 700 });
+          handleBox.current = handle;
+          return { controls: { label: "FromShell" }, globals: { theme: "dark", note: "scene-note", passive: "a" } };
         },
         onControlsFromComponent,
         onStatusChange: (s) => statuses.push(s),
@@ -291,22 +333,29 @@ describe("canvas runtime", () => {
       target,
       root: "stages",
       stages: { "./stages/button.stage.ts": async () => ({ default: stage }) },
-      envs: [{ id: "unstyled", label: "Unstyled" }],
+      toolbar: { start: [themeTool(), noteTool, passiveTool] },
     };
     const catalog = normalizeStageEntries(options.stages, options.root);
 
     await runCanvasMode(options, catalog, parseStageUrl(win.location.search), { list: vi.fn(), check: vi.fn() }, win);
 
     expect(target.textContent).toBe("FromShell");
+    expect(win.document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(win.document.documentElement.getAttribute("data-note")).toBe("scene-note");
     writeControl("FromComp");
     expect(onControlsFromComponent).toHaveBeenCalledWith({ label: "FromComp" });
 
-    const handle = capturedHandle as {
-      setControls(p: Record<string, unknown> | null): Promise<StageStatus>;
-      status(): Promise<StageStatus>;
-    } | null;
-    await handle?.setControls({ label: "ViaHandle" });
-    expect((await handle?.status())?.controls).toEqual({ label: "ViaHandle" });
+    // Live setGlobals updates only changed tools, runs previous disposer (capturing throw), and records invalid value
+    await handleBox.current?.setGlobals({ theme: "light", note: "updated", passive: "a" });
+    expect(win.document.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(win.document.documentElement.getAttribute("data-note")).toBe("updated");
+    expect(noteDisposer).toHaveBeenCalledTimes(1);
+
+    await handleBox.current?.setGlobals({ theme: "bad-theme" });
+    expect((await handleBox.current?.status())?.errors.some((e) => e.message.includes("bad-theme"))).toBe(true);
+
+    await handleBox.current?.setControls({ label: "ViaHandle" });
+    expect((await handleBox.current?.status())?.controls).toEqual({ label: "ViaHandle" });
     expect(target.textContent).toBe("ViaHandle");
 
     win.dispatchEvent(new Event("resize"));
@@ -314,12 +363,12 @@ describe("canvas runtime", () => {
 
     // Trigger uncaught error event via window so errorCollector onNewError callback runs
     win.dispatchEvent(new ErrorEvent("error", { error: new Error("late error") }));
-    expect((await handle?.status())?.errors.some((e) => e.message === "late error")).toBe(true);
+    expect((await handleBox.current?.status())?.errors.some((e) => e.message === "late error")).toBe(true);
 
-    // Embedded with failed stage load + __deferMount=true + default window fallback
+    // Embedded with failed stage load + deferMount=true
     const parentFail = {} as unknown as Window;
-    const onReadyFail = vi.fn<(payload: CanvasSceneSchemaPayload) => Promise<Record<string, unknown>>>(async () => ({
-      __deferMount: true,
+    const onReadyFail = vi.fn<(payload: CanvasSceneSchemaPayload) => Promise<CanvasReadyResult>>(async () => ({
+      deferMount: true,
     }));
     registerHostBridgeChannel("emb-fail", { onCanvasReady: onReadyFail }, parentFail);
     const winFail = createTestWindow("?canvas=1&embedded=1&frame=emb-fail", parentFail);
@@ -338,8 +387,8 @@ describe("canvas runtime", () => {
 
     // Embedded valid stage with layout & default title, plus missing scene check
     const parentOk = {} as unknown as Window;
-    const onReadyOk = vi.fn<(payload: CanvasSceneSchemaPayload) => Promise<Record<string, unknown>>>(async () => ({
-      __deferMount: true,
+    const onReadyOk = vi.fn<(payload: CanvasSceneSchemaPayload) => Promise<CanvasReadyResult>>(async () => ({
+      deferMount: true,
     }));
     registerHostBridgeChannel("emb-ok", { onCanvasReady: onReadyOk }, parentOk);
     const winOk = createTestWindow("?canvas=1&embedded=1&frame=emb-ok", parentOk);
@@ -354,7 +403,7 @@ describe("canvas runtime", () => {
     expect(onReadyOk.mock.calls[0][0].title).toBe("bare");
     expect(onReadyOk.mock.calls[0][0].scenes[0].layout).toBe("fullscreen");
 
-    const onReadyMissingScene = vi.fn<(payload: CanvasSceneSchemaPayload) => Promise<Record<string, unknown>>>(
+    const onReadyMissingScene = vi.fn<(payload: CanvasSceneSchemaPayload) => Promise<CanvasReadyResult>>(
       async () => ({}),
     );
     registerHostBridgeChannel("emb-miss", { onCanvasReady: onReadyMissingScene }, parentOk);
@@ -370,7 +419,9 @@ describe("canvas runtime", () => {
     expect(onReadyMissingScene.mock.calls[0][0].controls).toEqual({});
   });
 
-  it("reports explicit errors for bridge failures, invalid env/stage/scene, load throws, mount throws, and unmount throws", async () => {
+  it("reports explicit errors for bridge failures, invalid globals/setup/apply, missing stage/scene, mount throws, and unmount throws", async () => {
+    const validStage = defineStage({ scenes: { Only: () => el("div", "ok") } });
+
     // 1. Embedded with missing bridge (with and without target)
     const winBridgeErr = createTestWindow("?canvas=1&embedded=1&frame=nope");
     const target1 = winBridgeErr.document.createElement("div");
@@ -393,41 +444,64 @@ describe("canvas runtime", () => {
       winBridgeErr,
     );
 
-    // 2. Unknown env
-    const winEnvErr = createTestWindow("?canvas=1&env=missing");
-    const target2 = winEnvErr.document.createElement("div");
+    // 2. Invalid URL global value
+    const winGlobalErr = createTestWindow("?canvas=1&stage=a&g.styles=missing");
+    const target2 = winGlobalErr.document.createElement("div");
     const api2 = await runCanvasMode(
-      { target: target2, stages: {}, envs: [{ id: "light", label: "Light" }] },
-      normalizeStageEntries({}),
-      parseStageUrl(winEnvErr.location.search),
+      {
+        target: target2,
+        stages: { "./a.stage.ts": async () => ({ default: validStage }) },
+        toolbar: { start: [stylesTool([{ id: "styled", label: "Styled" }])] },
+      },
+      normalizeStageEntries({ "./a.stage.ts": async () => ({ default: validStage }) }),
+      parseStageUrl(winGlobalErr.location.search),
       { list: vi.fn(), check: vi.fn() },
-      winEnvErr,
+      winGlobalErr,
     );
-    expect((await api2.status()).errors[0].message).toContain('Unknown environment "missing"');
+    expect((await api2.status()).errors[0].message).toContain('Invalid value "missing" for global "styles"');
     expect((await api2.set(null)).errors.length).toBeGreaterThan(0);
     expect((await api2.mount()).errors.length).toBeGreaterThan(0);
 
-    // 3. Env load failure
-    const winEnvLoadErr = createTestWindow("?canvas=1&env=broken");
-    const target3 = winEnvLoadErr.document.createElement("div");
+    // 3. Global setup throw & tool apply throw
+    const winSetupErr = createTestWindow("?canvas=1&stage=a");
+    const apiSetupErr = await runCanvasMode(
+      {
+        target: winSetupErr.document.createElement("div"),
+        stages: { "./a.stage.ts": async () => ({ default: validStage }) },
+        setup: async () => {
+          throw new Error("setup boom");
+        },
+      },
+      normalizeStageEntries({ "./a.stage.ts": async () => ({ default: validStage }) }),
+      parseStageUrl(winSetupErr.location.search),
+      { list: vi.fn(), check: vi.fn() },
+      winSetupErr,
+    );
+    expect((await apiSetupErr.status()).errors[0].message).toContain("setup boom");
+
+    const winToolLoadErr = createTestWindow("?canvas=1&stage=a&g.styles=broken");
     const api3 = await runCanvasMode(
       {
-        target: target3,
-        stages: {},
-        envs: [
-          {
-            id: "broken",
-            label: "Broken",
-            load: async () => {
-              throw new Error("css fail");
-            },
-          },
-        ],
+        target: winToolLoadErr.document.createElement("div"),
+        stages: { "./a.stage.ts": async () => ({ default: validStage }) },
+        toolbar: {
+          start: [
+            stylesTool([
+              {
+                id: "broken",
+                label: "Broken",
+                load: async () => {
+                  throw new Error("css fail");
+                },
+              },
+            ]),
+          ],
+        },
       },
-      normalizeStageEntries({}),
-      parseStageUrl(winEnvLoadErr.location.search),
+      normalizeStageEntries({ "./a.stage.ts": async () => ({ default: validStage }) }),
+      parseStageUrl(winToolLoadErr.location.search),
       { list: vi.fn(), check: vi.fn() },
-      winEnvLoadErr,
+      winToolLoadErr,
     );
     expect((await api3.status()).errors[0].message).toContain("css fail");
 
@@ -463,8 +537,8 @@ describe("canvas runtime", () => {
       createTestWindow("?canvas=1"),
     );
     expect((await apiEmpty.status()).errors[0].message).toContain("No stages available");
+    expect((await apiEmpty.set(null)).errors.length).toBeGreaterThan(0);
 
-    const validStage = defineStage({ scenes: { Only: () => el("div", "ok") } });
     const apiBadScene = await runCanvasMode(
       { target: document.createElement("div"), stages: { "./a.stage.ts": async () => ({ default: validStage }) } },
       normalizeStageEntries({ "./a.stage.ts": async () => ({ default: validStage }) }),
@@ -562,7 +636,7 @@ describe("canvas runtime", () => {
     const remountSt = await apiDisposeErr.mount();
     expect(remountSt.errors.some((e) => e.message.includes("dispose failed"))).toBe(true);
 
-    // Embedded onCanvasReady reject
+    // Embedded onCanvasReady reject + setGlobals while unmounted
     const parentReject = {} as unknown as Window;
     registerHostBridgeChannel(
       "rej-1",
@@ -585,5 +659,34 @@ describe("canvas runtime", () => {
       winHandshakeErr,
     );
     expect((await apiHandshakeErr.status()).errors[0].source).toBe("bridge");
+
+    // setGlobals while unmounted skips settle without crashing
+    const parentDefer = {} as unknown as Window;
+    const deferBox: { current: { setGlobals(v: Record<string, unknown>): Promise<StageStatus> } | null } = {
+      current: null,
+    };
+    registerHostBridgeChannel(
+      "defer-1",
+      {
+        async onCanvasReady(_p, h) {
+          deferBox.current = h;
+          return { deferMount: true };
+        },
+      },
+      parentDefer,
+    );
+    const winDefer = createTestWindow("?canvas=1&embedded=1&frame=defer-1&stage=ok", parentDefer);
+    await runCanvasMode(
+      {
+        target: winDefer.document.createElement("div"),
+        stages: { "./ok.stage.ts": async () => ({ default: validStage }) },
+        toolbar: { start: [themeTool()] },
+      },
+      normalizeStageEntries({ "./ok.stage.ts": async () => ({ default: validStage }) }),
+      parseStageUrl(winDefer.location.search),
+      { list: vi.fn(), check: vi.fn() },
+      winDefer,
+    );
+    expect((await deferBox.current?.setGlobals({ theme: "dark" }))?.globals).toEqual({ theme: "dark" });
   });
 });

@@ -149,7 +149,18 @@ describe("reactRenderer", () => {
     strictSession.dispose();
     strictBag.dispose();
 
-    // Also verify disposing while a flush is still pending resolves waiters cleanly
+    // Also verify wrapper option wraps rendered React tree and disposing while a flush is still pending resolves waiters cleanly
+    const wrapContainer = document.createElement("div");
+    const Wrapper = ({ children }: { readonly children: ReactNode }) =>
+      createElement("section", { "data-wrapper": "true" }, children);
+    const wrappedRenderer = createReactRenderer({ wrapper: Wrapper });
+    const wrapSession = wrappedRenderer.mount(wrapContainer, () => createElement("span", null, "inside"), {
+      controls: bag.controls,
+    });
+    await wrapSession.flush?.();
+    expect(wrapContainer.querySelector('section[data-wrapper="true"] span')?.textContent).toBe("inside");
+    wrapSession.dispose();
+
     const container2 = document.createElement("div");
     const session2 = reactRenderer.mount(container2, () => createElement("div", null, "ok"), {
       controls: bag.controls,

@@ -1,4 +1,5 @@
 import { isControlDef } from "./controls";
+import { isValidViewportConfig } from "./globals";
 import type {
   ControlSchema,
   InferControlValues,
@@ -11,6 +12,7 @@ import type {
   StageDefinition,
   StageError,
   StageLayout,
+  ViewportConfig,
 } from "./types";
 
 const STAGE_DEF_SYMBOL = Symbol.for("@embra/stage/definition");
@@ -19,12 +21,16 @@ export function createDefineStage<TOutput, TMode extends RendererMode>(renderer:
   return function defineStage<const TSchemas>(config: {
     readonly title?: string;
     readonly layout?: StageLayout;
+    readonly globals?: Readonly<Record<string, unknown>>;
+    readonly viewport?: ViewportConfig;
     readonly scenes: {
       [K in keyof TSchemas]:
         | SceneFunction<TOutput>
         | {
             readonly controls?: TSchemas[K] & ControlSchema;
             readonly layout?: StageLayout;
+            readonly globals?: Readonly<Record<string, unknown>>;
+            readonly viewport?: ViewportConfig;
             render(
               ...args: RenderParams<
                 TMode,
@@ -48,6 +54,8 @@ export function createDefineStage<TOutput, TMode extends RendererMode>(renderer:
         scenes[name] = {
           name,
           ...(entry.layout ? { layout: entry.layout } : {}),
+          ...(entry.globals ? { globals: entry.globals } : {}),
+          ...(entry.viewport !== undefined ? { viewport: entry.viewport } : {}),
           controls: entry.controls ?? {},
           render: entry.render,
         };
@@ -56,6 +64,8 @@ export function createDefineStage<TOutput, TMode extends RendererMode>(renderer:
     const def: StageDefinition<TOutput, TMode> & { [STAGE_DEF_SYMBOL]?: true } = {
       ...(config.title !== undefined ? { title: config.title } : {}),
       ...(config.layout !== undefined ? { layout: config.layout } : {}),
+      ...(config.globals !== undefined ? { globals: config.globals } : {}),
+      ...(config.viewport !== undefined ? { viewport: config.viewport } : {}),
       renderer,
       scenes,
     };
@@ -94,6 +104,12 @@ export function validateStageModule(
       message: `Stage "${file}" has invalid layout "${String(exported.layout)}".`,
     });
   }
+  if (exported.viewport !== undefined && !isValidViewportConfig(exported.viewport)) {
+    errors.push({
+      source: "load",
+      message: `Stage "${file}" has invalid viewport configuration.`,
+    });
+  }
   const sceneNames = Object.keys(exported.scenes);
   if (sceneNames.length === 0) {
     errors.push({
@@ -113,6 +129,12 @@ export function validateStageModule(
       errors.push({
         source: "load",
         message: `Scene "${name}" in "${file}" has invalid layout "${String(scene.layout)}".`,
+      });
+    }
+    if (scene.viewport !== undefined && !isValidViewportConfig(scene.viewport)) {
+      errors.push({
+        source: "load",
+        message: `Scene "${name}" in "${file}" has invalid viewport configuration.`,
       });
     }
     for (const key of Object.keys(scene.controls)) {

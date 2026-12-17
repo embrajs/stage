@@ -2,8 +2,24 @@ import { bindValue, each, el, type View, type ViewScope, view, when } from "@emb
 import { computed, type Readable, type Writable, writable } from "@embra/reactivity";
 import logoSvg from "../../assets/logo.svg?raw";
 import type { NormalizedStageEntry } from "../url";
-import { searchIcon } from "./icons";
-import type { StageMetaState, TreeFolder, TreeStageItem } from "./types";
+import type { CanvasBackdrop, ShellThemeMode, StageMetaState, TreeFolder, TreeStageItem } from "./types";
+
+const BACKDROP_OPTIONS: readonly { readonly value: CanvasBackdrop; readonly label: string }[] = [
+  { value: "auto", label: "Auto" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "grid", label: "Grid" },
+];
+
+const SHELL_THEME_MODES: readonly {
+  readonly mode: ShellThemeMode;
+  readonly label: string;
+  readonly iconClass: string;
+}[] = [
+  { mode: "system", label: "System theme", iconClass: "i-lucide-monitor" },
+  { mode: "light", label: "Light theme", iconClass: "i-lucide-sun" },
+  { mode: "dark", label: "Dark theme", iconClass: "i-lucide-moon" },
+];
 
 export interface SidebarProps {
   readonly entries: readonly NormalizedStageEntry[];
@@ -11,7 +27,11 @@ export interface SidebarProps {
   readonly activeStageId$: Readable<string | null>;
   readonly activeSceneName$: Readable<string | null>;
   readonly filterQuery$: Writable<string>;
+  readonly backdrop$: Readable<CanvasBackdrop>;
+  readonly shellThemeMode$: Readable<ShellThemeMode>;
   readonly onSelectStage: (stageId: string, sceneName: string | null) => void;
+  readonly onSelectBackdrop: (backdrop: CanvasBackdrop) => void;
+  readonly onSelectShellThemeMode: (mode: ShellThemeMode) => void;
 }
 
 interface FolderBuilder {
@@ -232,7 +252,11 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
       s.h(
         "div",
         { className: "sidebar-search" },
-        el("span", { className: "search-icon" }, searchIcon()),
+        el(
+          "span",
+          { className: "search-icon" },
+          el("span", { className: "st-icon i-lucide-search", attrs: { "aria-hidden": "true" } }),
+        ),
         s.h("input", {
           type: "search",
           className: "filter-input",
@@ -260,6 +284,51 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
                 ws.h(each(folders$, (folder) => folder.key, renderFolder)),
               ),
             () => el("p", { className: "tree-empty" }, "No matching stages"),
+          ),
+        ),
+      ),
+      s.h(
+        "footer",
+        { className: "sidebar-footer" },
+        s.h(
+          "div",
+          { className: "select-wrap" },
+          s.h(
+            "select",
+            {
+              className: "select",
+              attrs: { "aria-label": "Canvas backdrop", title: "Canvas backdrop" },
+              value: props.backdrop$,
+              on: {
+                change: (e) => props.onSelectBackdrop((e.currentTarget as HTMLSelectElement).value as CanvasBackdrop),
+              },
+            },
+            ...BACKDROP_OPTIONS.map((opt) => el("option", { value: opt.value }, opt.label)),
+          ),
+          el(
+            "span",
+            { className: "select-chevron" },
+            el("span", { className: "st-icon i-lucide-chevron-down", attrs: { "aria-hidden": "true" } }),
+          ),
+        ),
+        s.h(
+          "div",
+          { className: "segmented", attrs: { role: "group", "aria-label": "Shell theme" } },
+          ...SHELL_THEME_MODES.map((item) =>
+            s.h(
+              "button",
+              {
+                type: "button",
+                className: "btn",
+                attrs: {
+                  title: item.label,
+                  "aria-label": item.label,
+                  "data-active": computed(() => (props.shellThemeMode$.get() === item.mode ? "true" : "false")),
+                },
+                on: { click: () => props.onSelectShellThemeMode(item.mode) },
+              },
+              el("span", { className: `st-icon ${item.iconClass}`, attrs: { "aria-hidden": "true" } }),
+            ),
           ),
         ),
       ),

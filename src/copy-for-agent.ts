@@ -1,5 +1,5 @@
 import { diffNonDefaultControls } from "./controls";
-import type { ControlSchema, StageStatus } from "./types";
+import type { ControlSchema, StageStatus, StageTool } from "./types";
 import { buildCanvasUrl, buildShellUrl } from "./url";
 
 export interface CopyForAgentContext {
@@ -7,7 +7,8 @@ export interface CopyForAgentContext {
   readonly stageId: string | null;
   readonly file: string | null;
   readonly sceneName: string | null;
-  readonly envId: string | null;
+  readonly tools?: readonly StageTool<any>[];
+  readonly baselineGlobals?: Readonly<Record<string, unknown>>;
   readonly width: number | null;
   readonly height: number | null;
   readonly schema: ControlSchema;
@@ -24,7 +25,9 @@ export function formatCopyForAgent(ctx: CopyForAgentContext): string {
   const shellUrl = buildShellUrl(ctx.baseHref, {
     stage: ctx.stageId,
     scene: ctx.sceneName,
-    env: ctx.envId,
+    tools: ctx.tools,
+    baselineGlobals: ctx.baselineGlobals,
+    globals: ctx.status.globals,
     width: shellW,
     height: shellH,
     schema: ctx.schema,
@@ -34,7 +37,9 @@ export function formatCopyForAgent(ctx: CopyForAgentContext): string {
   const canvasUrl = buildCanvasUrl(ctx.baseHref, {
     stage: ctx.stageId,
     scene: ctx.sceneName,
-    env: ctx.envId,
+    tools: ctx.tools,
+    baselineGlobals: ctx.baselineGlobals,
+    globals: ctx.status.globals,
     schema: ctx.schema,
     controls: ctx.status.controls,
   });
@@ -43,7 +48,7 @@ export function formatCopyForAgent(ctx: CopyForAgentContext): string {
   const lines: string[] = [
     `Stage/Scene: ${sceneId}`,
     `File: ${ctx.file ?? "(unknown)"}`,
-    `Env: ${ctx.envId ?? "(default)"}`,
+    `Globals: ${Object.keys(ctx.status.globals).length > 0 ? JSON.stringify(ctx.status.globals) : "{}"}`,
     `Viewport: ${measuredW}x${measuredH}`,
     `Mounted: ${ctx.status.mounted ? "yes" : "no"}`,
     `Controls (non-default): ${Object.keys(nonDefault).length > 0 ? JSON.stringify(nonDefault) : "{}"}`,

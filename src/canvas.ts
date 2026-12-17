@@ -1,3 +1,4 @@
+import type { Disposer } from "@embra/disposable";
 import { createLeakTracker, type LeakTracker, type ScopeSnapshot } from "@embra/disposable/debug";
 import {
   type CanvasHostHandle,
@@ -16,6 +17,7 @@ import {
   toStageError,
   yieldMacrotask,
 } from "./diagnostics";
+import { collectStatefulTools, getBaselineGlobals, parseGlobalsFromRaw, resolveGlobals } from "./globals";
 import type {
   CheckOptions,
   CheckReport,
@@ -23,8 +25,8 @@ import type {
   LeakTrackingStatus,
   NormalizedScene,
   RendererSession,
+  StageCanvasContext,
   StageDefinition,
-  StageEnv,
   StageError,
   StageGlobalApi,
   StageLayout,
@@ -75,6 +77,7 @@ export async function runDiscoveryInCanvas(
   catalog: NormalizedStageCatalog,
   parsed: ParsedStageUrl,
   currentWindow: Window,
+  defaultLayout: StageLayout = "padded",
 ): Promise<void> {
   const probe = probeParentHostBridge(parsed.frame, currentWindow);
   if (!probe.ok) {
@@ -98,7 +101,7 @@ export async function runDiscoveryInCanvas(
         continue;
       }
       const def = validated.stage;
-      const layout: StageLayout = def.layout ?? "padded";
+      const layout: StageLayout = def.layout ?? defaultLayout;
       const scenes = Object.keys(def.scenes).map((name) => {
         const sc = def.scenes[name];
         return {
@@ -152,14 +155,15 @@ export async function runCanvasMode(
   deps: CanvasRunDeps,
   currentWindow: Window,
 ): Promise<StageGlobalApi> {
+  const defaultLayout: StageLayout = options.layout ?? "padded";
   if (parsed.discover) {
-    await runDiscoveryInCanvas(catalog, parsed, currentWindow);
+    await runDiscoveryInCanvas(catalog, parsed, currentWindow, defaultLayout);
     const noopApi: StageGlobalApi = {
       list: deps.list,
       status: async () => ({
         stage: parsed.stage,
         scene: null,
-        env: parsed.env,
+        globals: {},
         viewport: { width: currentWindow.innerWidth, height: currentWindow.innerHeight },
         mounted: false,
         controls: {},
@@ -180,6 +184,7 @@ export async function runCanvasMode(
   const doc = currentWindow.document;
   const preMountErrors: StageError[] = [];
   let bridgeChannel: HostBridgeChannel | null = null;
+  const statefulTools = collectStatefulTools(options.toolbar);
 
   if (parsed.embedded) {
     const probe = probeParentHostBridge(parsed.frame, currentWindow);
@@ -197,42 +202,6 @@ export async function runCanvasMode(
   const errorCollector = createErrorCollector(currentWindow, () => {
     notifyStatus?.();
   });
-
-  // Resolve and load environment
-  let resolvedEnvId: string | null = null;
-  if (preMountErrors.length === 0) {
-    const envs = options.envs ?? [];
-    let selectedEnv: StageEnv | undefined;
-    if (parsed.env !== null) {
-      selectedEnv = envs.find((e) => e.id === parsed.env);
-      if (!selectedEnv) {
-        preMountErrors.push({
-          source: "load",
-          message: `Unknown environment "${parsed.env}".`,
-        });
-      } else {
-        resolvedEnvId = selectedEnv.id;
-      }
-    } else if (envs.length > 0) {
-      selectedEnv = envs[0];
-      resolvedEnvId = selectedEnv.id;
-    }
-
-    if (selectedEnv) {
-      if (selectedEnv.attrs) {
-        for (const [attr, value] of Object.entries(selectedEnv.attrs)) {
-          doc.documentElement.setAttribute(attr, value);
-        }
-      }
-      if (selectedEnv.load) {
-        try {
-          await selectedEnv.load();
-        } catch (error) {
-          preMountErrors.push(toStageError("load", error));
-        }
-      }
-    }
-  }
 
   // Resolve and load stage module
   let stageEntry: NormalizedStageEntry | null = null;
@@ -297,6 +266,46 @@ export async function runCanvasMode(
     preMountErrors.push({ source: "load", message: "Missing target container element." });
   }
 
+  const baselineGlobals = getBaselineGlobals(statefulTools, stageDef?.globals, activeScene?.globals);
+  let globalValues: Record<string, unknown> = { ...baselineGlobals };
+  const canvasCtx: StageCanvasContext = {
+    window: currentWindow,
+    document: doc,
+    stage: stageEntry?.id ?? parsed.stage,
+    scene: activeScene?.name ?? parsed.scene,
+  };
+  const toolDisposers = new Map<string, Disposer>();
+  const appliedValues = new Map<string, unknown>();
+
+  const applyToolValues = async (nextValues: Readonly<Record<string, unknown>>, forceAll: boolean): Promise<void> => {
+    for (const tool of statefulTools) {
+      const nextVal = nextValues[tool.id];
+      if (!forceAll && appliedValues.has(tool.id) && Object.is(appliedValues.get(tool.id), nextVal)) {
+        continue;
+      }
+      const prevDisposer = toolDisposers.get(tool.id);
+      if (prevDisposer) {
+        toolDisposers.delete(tool.id);
+        try {
+          prevDisposer();
+        } catch (error) {
+          preMountErrors.push(toStageError("load", error));
+        }
+      }
+      appliedValues.set(tool.id, nextVal);
+      if (tool.apply) {
+        try {
+          const disposer = await tool.apply(nextVal, canvasCtx);
+          if (typeof disposer === "function") {
+            toolDisposers.set(tool.id, disposer);
+          }
+        } catch (error) {
+          preMountErrors.push(toStageError("load", error));
+        }
+      }
+    }
+  };
+
   let mounted = false;
   let session: RendererSession | null = null;
   let controlBag: ControlSignalBag | null = null;
@@ -309,7 +318,7 @@ export async function runCanvasMode(
   const getStatus = (): StageStatus => ({
     stage: stageEntry?.id ?? parsed.stage,
     scene: activeScene?.name ?? parsed.scene,
-    env: resolvedEnvId,
+    globals: { ...globalValues },
     viewport: {
       width: Math.round(currentWindow.innerWidth),
       height: Math.round(currentWindow.innerHeight),
@@ -368,7 +377,7 @@ export async function runCanvasMode(
       return getStatus();
     }
 
-    const layout: StageLayout = activeScene.layout ?? stageDef.layout ?? "padded";
+    const layout: StageLayout = activeScene.layout ?? stageDef.layout ?? defaultLayout;
     applyLayoutStyles(container, layout, doc);
     errorCollector.clear();
 
@@ -426,8 +435,23 @@ export async function runCanvasMode(
     return getStatus();
   };
 
+  const setGlobals = async (values: Readonly<Record<string, unknown>>): Promise<StageStatus> => {
+    const parsedNext = parseGlobalsFromRaw(statefulTools, values);
+    for (const message of parsedNext.errors) {
+      preMountErrors.push({ source: "load", message });
+    }
+    globalValues = resolveGlobals(statefulTools, baselineGlobals, parsedNext.values);
+    await applyToolValues(globalValues, false);
+    if (mounted) {
+      await settle(() => session?.flush?.());
+    }
+    notifyStatus?.();
+    return getStatus();
+  };
+
   const hostHandle: CanvasHostHandle = {
     setControls: set,
+    setGlobals,
     mount,
     unmount,
     status: async () => getStatus(),
@@ -438,13 +462,19 @@ export async function runCanvasMode(
   }
 
   let shouldAutoMount = true;
+  let incomingGlobals: Readonly<Record<string, unknown>> = parsed.globalsRaw;
+
   if (bridgeChannel) {
     try {
       const schemaPayload =
         stageDef && stageEntry
           ? {
               title: stageDef.title ?? stageEntry.id,
-              layout: (stageDef.layout ?? "padded") as StageLayout,
+              layout: (stageDef.layout ?? defaultLayout) as StageLayout,
+              ...(stageDef.globals ? { stageGlobals: stageDef.globals } : {}),
+              ...(activeScene?.globals ? { sceneGlobals: activeScene.globals } : {}),
+              ...(stageDef.viewport !== undefined ? { stageViewport: stageDef.viewport } : {}),
+              ...(activeScene?.viewport !== undefined ? { sceneViewport: activeScene.viewport } : {}),
               scenes: Object.keys(stageDef.scenes).map((name) => ({
                 name,
                 ...(stageDef.scenes[name].layout ? { layout: stageDef.scenes[name].layout } : {}),
@@ -455,18 +485,21 @@ export async function runCanvasMode(
             }
           : {
               title: parsed.stage ?? "Error",
-              layout: "padded" as StageLayout,
+              layout: defaultLayout,
               scenes: [],
               activeScene: null,
               controls: {},
             };
 
       const resolved = await bridgeChannel.onCanvasReady?.(schemaPayload, hostHandle);
-      if (resolved?.__deferMount === true) {
+      if (resolved?.deferMount === true) {
         shouldAutoMount = false;
       }
-      if (activeScene && resolved) {
-        controlValues = resolveControlValues(activeScene.controls, resolved);
+      if (activeScene && resolved?.controls) {
+        controlValues = resolveControlValues(activeScene.controls, resolved.controls);
+      }
+      if (resolved?.globals) {
+        incomingGlobals = resolved.globals;
       }
     } catch (error) {
       preMountErrors.push(toStageError("bridge", error));
@@ -474,6 +507,26 @@ export async function runCanvasMode(
   } else if (activeScene) {
     const urlOverrides = parseControlsFromUrl(activeScene.controls, parsed.controlsRaw);
     controlValues = resolveControlValues(activeScene.controls, urlOverrides);
+  }
+
+  if (preMountErrors.length === 0) {
+    const parsedGlobals = parseGlobalsFromRaw(statefulTools, incomingGlobals);
+    for (const message of parsedGlobals.errors) {
+      preMountErrors.push({ source: "load", message });
+    }
+    globalValues = resolveGlobals(statefulTools, baselineGlobals, parsedGlobals.values);
+  }
+
+  if (preMountErrors.length === 0 && options.setup) {
+    try {
+      await options.setup(canvasCtx);
+    } catch (error) {
+      preMountErrors.push(toStageError("load", error));
+    }
+  }
+
+  if (preMountErrors.length === 0) {
+    await applyToolValues(globalValues, true);
   }
 
   const api: StageGlobalApi = {

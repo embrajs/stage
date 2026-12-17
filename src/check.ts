@@ -1,5 +1,6 @@
 import { type CanvasHostHandle, type DiscoveredStageMeta, registerHostBridgeChannel } from "./bridge";
 import { toStageError } from "./diagnostics";
+import { collectStatefulTools, normalizeViewportConfig } from "./globals";
 import type {
   CheckOptions,
   CheckReport,
@@ -13,6 +14,7 @@ import type {
   StageListEntry,
   StageListResult,
   StageStatus,
+  StageTool,
 } from "./types";
 import { buildCanvasUrl, buildInternalIframeUrl, matchStageFilter, normalizeStageEntries } from "./url";
 
@@ -61,7 +63,12 @@ function createRunnerIframe(doc: Document, url: string, width: number, height: n
   return iframe;
 }
 
-function toStageListEntry(meta: DiscoveredStageMeta, baseHref: string, envId: string | null): StageListEntry {
+function toStageListEntry(
+  meta: DiscoveredStageMeta,
+  baseHref: string,
+  tools: readonly StageTool<any>[],
+  globals: Readonly<Record<string, unknown>> | undefined,
+): StageListEntry {
   return {
     id: meta.id,
     file: meta.file,
@@ -74,7 +81,8 @@ function toStageListEntry(meta: DiscoveredStageMeta, baseHref: string, envId: st
       url: buildCanvasUrl(baseHref, {
         stage: meta.id,
         scene: sc.name,
-        env: envId,
+        tools,
+        globals,
       }),
     })),
   };
@@ -83,11 +91,12 @@ function toStageListEntry(meta: DiscoveredStageMeta, baseHref: string, envId: st
 export async function discoverStages(
   options: CreateStageOptions,
   stageFilter?: string,
-  envId: string | null = null,
+  globals?: Readonly<Record<string, unknown>>,
   timeoutMs: number = options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   currentWindow: Window = window,
 ): Promise<StageListResult> {
   const catalog = normalizeStageEntries(options.stages, options.root);
+  const statefulTools = collectStatefulTools(options.toolbar);
   const stages: StageListEntry[] = [];
   const fileErrors: FileError[] = [];
   const baseHref = currentWindow.location.href;
@@ -123,7 +132,7 @@ export async function discoverStages(
       {
         onDiscoverResult(payload) {
           for (const meta of payload.stages) {
-            stages.push(toStageListEntry(meta, baseHref, envId));
+            stages.push(toStageListEntry(meta, baseHref, statefulTools, globals));
           }
           for (const err of payload.fileErrors) {
             fileErrors.push({
@@ -191,13 +200,23 @@ export async function runCheck(
   currentWindow: Window = window,
 ): Promise<CheckReport> {
   const timeoutMs = checkOpts.timeoutMs ?? options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const width = checkOpts.width && checkOpts.width > 0 ? Math.round(checkOpts.width) : DEFAULT_CHECK_WIDTH;
-  const height = checkOpts.height && checkOpts.height > 0 ? Math.round(checkOpts.height) : DEFAULT_CHECK_HEIGHT;
-  const defaultEnvId = options.envs && options.envs.length > 0 ? options.envs[0].id : null;
-  const envId = checkOpts.env ?? defaultEnvId;
+  const defaultVp = normalizeViewportConfig(options.viewport);
+  const width =
+    checkOpts.width && checkOpts.width > 0 ? Math.round(checkOpts.width) : (defaultVp.width ?? DEFAULT_CHECK_WIDTH);
+  const height =
+    checkOpts.height && checkOpts.height > 0
+      ? Math.round(checkOpts.height)
+      : (defaultVp.height ?? DEFAULT_CHECK_HEIGHT);
+  const statefulTools = collectStatefulTools(options.toolbar);
   const baseHref = currentWindow.location.href;
 
-  const { stages, fileErrors } = await discoverStages(options, checkOpts.stage, envId, timeoutMs, currentWindow);
+  const { stages, fileErrors } = await discoverStages(
+    options,
+    checkOpts.stage,
+    checkOpts.globals,
+    timeoutMs,
+    currentWindow,
+  );
 
   const matchedTasks: MatchedSceneTask[] = [];
   for (const st of stages) {
@@ -217,7 +236,8 @@ export async function runCheck(
     const sceneUrl = buildCanvasUrl(baseHref, {
       stage: task.stageId,
       scene: task.sceneName,
-      env: envId,
+      tools: statefulTools,
+      globals: checkOpts.globals,
     });
     const frameId = nextFrameId("check");
 
@@ -233,7 +253,10 @@ export async function runCheck(
       {
         async onCanvasReady(_payload, handle) {
           resolveReady(handle);
-          return { __deferMount: true };
+          return {
+            ...(checkOpts.globals ? { globals: checkOpts.globals } : {}),
+            deferMount: true,
+          };
         },
       },
       currentWindow,
@@ -242,7 +265,8 @@ export async function runCheck(
     const iframeUrl = buildInternalIframeUrl(baseHref, {
       stage: task.stageId,
       scene: task.sceneName,
-      env: envId,
+      tools: statefulTools,
+      globals: checkOpts.globals,
       embedded: true,
       frame: frameId,
     });
@@ -353,15 +377,16 @@ export async function runCheckMode(
   checkOpts: CheckOptions,
   currentWindow: Window = window,
 ): Promise<StageGlobalApi> {
+  const defaultVp = normalizeViewportConfig(options.viewport);
   const api: StageGlobalApi = {
-    list: () => discoverStages(options, undefined, options.envs?.[0]?.id ?? null, options.timeoutMs, currentWindow),
+    list: () => discoverStages(options, undefined, checkOpts.globals, options.timeoutMs, currentWindow),
     status: async () => ({
       stage: checkOpts.stage ?? null,
       scene: null,
-      env: checkOpts.env ?? null,
+      globals: { ...checkOpts.globals },
       viewport: {
-        width: checkOpts.width ?? DEFAULT_CHECK_WIDTH,
-        height: checkOpts.height ?? DEFAULT_CHECK_HEIGHT,
+        width: checkOpts.width ?? defaultVp.width ?? DEFAULT_CHECK_WIDTH,
+        height: checkOpts.height ?? defaultVp.height ?? DEFAULT_CHECK_HEIGHT,
       },
       mounted: false,
       controls: {},

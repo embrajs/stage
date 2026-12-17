@@ -1,26 +1,70 @@
+import { el } from "@embra/dom";
 import { flush } from "@embra/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CanvasHostHandle } from "./bridge";
 import { ctrl } from "./controls";
+import { defineTool } from "./globals";
 import { createStage } from "./index";
 import { runShellMode } from "./shell";
+import { dirTool, stylesTool, themeTool, viewportTool } from "./tools/index";
 import type { CreateStageOptions, StageStatus } from "./types";
 import { normalizeStageEntries, parseStageUrl } from "./url";
 
 const BRIDGE_SYMBOL = Symbol.for("@embra/stage/bridge");
 
-function createShellWindow(search = "") {
+function createMockStorage(initial?: Record<string, string>) {
+  const map = new Map<string, string>(Object.entries(initial ?? {}));
+  return {
+    getItem: vi.fn((k: string) => map.get(k) ?? null),
+    setItem: vi.fn((k: string, v: string) => {
+      map.set(k, v);
+    }),
+    map,
+  };
+}
+
+function createMockMatchMedia(initialMatches = false) {
+  let matches = initialMatches;
+  const listeners = new Set<(e: { matches: boolean }) => void>();
+  const mql = {
+    get matches() {
+      return matches;
+    },
+    addEventListener(_type: string, fn: (e: { matches: boolean }) => void) {
+      listeners.add(fn);
+    },
+    removeEventListener(_type: string, fn: (e: { matches: boolean }) => void) {
+      listeners.delete(fn);
+    },
+    trigger(next: boolean) {
+      matches = next;
+      for (const fn of listeners) {
+        fn({ matches: next });
+      }
+    },
+  };
+  return { matchMedia: vi.fn(() => mql), mql };
+}
+
+function createShellWindow(
+  search = "",
+  opts?: { storage?: ReturnType<typeof createMockStorage> | Storage; prefersDark?: boolean },
+) {
   const doc = document.implementation.createHTMLDocument("shell-test");
   const target = doc.createElement("div");
   doc.body.appendChild(target);
   const replaceState = vi.fn();
   const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+  const storage = opts?.storage ?? createMockStorage();
+  const media = createMockMatchMedia(opts?.prefersDark ?? false);
 
   const win = {
     document: doc,
     location: new URL(`http://localhost:5173/stage.html${search}`),
     history: { replaceState },
     navigator: { clipboard: { writeText } },
+    localStorage: storage,
+    matchMedia: media.matchMedia,
     console: { error: vi.fn() },
     innerWidth: 800,
     innerHeight: 600,
@@ -28,7 +72,7 @@ function createShellWindow(search = "") {
     removeEventListener: vi.fn(),
   } as unknown as Window;
 
-  return { win, doc, target, replaceState, writeText };
+  return { win, doc, target, replaceState, writeText, storage, mql: media.mql };
 }
 
 function getBridgeMap(win: Window) {
@@ -60,9 +104,9 @@ describe("shell UI & createStage", () => {
     );
   });
 
-  it("mounts ShadowRoot UI, reconciles controls across reloads, handles toolbar, resize, diagnostics, and Copy for Agent", async () => {
-    const { win, target, replaceState, writeText } = createShellWindow(
-      "?stage=button&scene=Playground&env=dark&w=375&h=667&c.label=FromUrl&c.stale=bad",
+  it("mounts ShadowRoot UI, reconciles controls & globals, handles toolbar slots, sidebar footer, resize, diagnostics, and Copy for Agent", async () => {
+    const { win, target, replaceState, writeText, mql } = createShellWindow(
+      "?stage=button&scene=Playground&g.styles=styled&g.theme=dark&w=375&h=667&c.label=FromUrl&c.stale=bad",
     );
 
     const schema = {
@@ -74,6 +118,24 @@ describe("shell UI & createStage", () => {
       size: ctrl.select(["sm", "md", "lg"] as const, "md"),
     };
 
+    const toolCtxBox: {
+      current: {
+        reset(): void;
+        getGlobal(id: string): unknown;
+        setGlobal(id: string, val: unknown): void;
+        setViewport(width: number | null, height?: number | null): void;
+      } | null;
+    } = { current: null };
+
+    const customEndAction = defineTool({
+      id: "custom-end",
+      render: (ctx) => {
+        toolCtxBox.current = ctx;
+        return el("button", { type: "button", className: "btn", attrs: { "data-custom-end": "true" } }, "Ping");
+      },
+    });
+    const emptyTool = defineTool({ id: "empty", render: () => null });
+
     const options: CreateStageOptions = {
       target,
       root: "stages",
@@ -83,20 +145,36 @@ describe("shell UI & createStage", () => {
         "./stages/primitives/sash.stage.ts": async () => ({ default: {} }),
         "./stages/primitives/grid.stage.ts": async () => ({ default: {} }),
       },
-      envs: [
-        { id: "unstyled", label: "Unstyled" },
-        { id: "dark", label: "Dark" },
-      ],
+      toolbar: {
+        start: [
+          [
+            stylesTool([
+              { id: "unstyled", label: "Unstyled" },
+              { id: "styled", label: "Styled" },
+            ]),
+            themeTool(),
+          ],
+          [emptyTool],
+          [dirTool()],
+        ],
+        center: [viewportTool()],
+        end: [customEndAction],
+      },
     };
 
     const api = (await createStage(options, win)) as Awaited<ReturnType<typeof createStage>> & { dispose(): void };
     const shadow = target.shadowRoot;
     if (!shadow) throw new Error("Expected shadowRoot");
     expect(shadow.querySelector("style")?.textContent).toContain(":host");
+    expect(shadow.querySelector("style")?.textContent).toContain(".i-lucide-sun");
+    expect(shadow.querySelector("style")?.textContent).toContain(".i-lucide-search");
+    expect(shadow.querySelector('[data-custom-end="true"]')?.textContent).toBe("Ping");
 
     const iframe = shadow.querySelector("iframe") as HTMLIFrameElement;
     expect(iframe.getAttribute("src")).toContain("stage=button");
     expect(iframe.getAttribute("src")).toContain("embedded=1");
+    expect(iframe.getAttribute("src")).toContain("g.styles=styled");
+    expect(iframe.getAttribute("src")).toContain("g.theme=dark");
 
     // Extract active frameId and simulate Canvas onCanvasReady handshake
     const srcUrl1 = new URL(iframe.getAttribute("src") ?? "");
@@ -107,7 +185,7 @@ describe("shell UI & createStage", () => {
     let currentStatus: StageStatus = {
       stage: "button",
       scene: "Playground",
-      env: "dark",
+      globals: { styles: "styled", theme: "dark", dir: "ltr" },
       viewport: { width: 375, height: 600 },
       mounted: true,
       controls: { label: "FromUrl", disabled: false, count: 0, plainNum: 1, size: "md" },
@@ -117,6 +195,7 @@ describe("shell UI & createStage", () => {
       leaks: null,
     };
 
+    const pendingGlobalsBox: { resolve: ((st: StageStatus) => void) | null } = { resolve: null };
     const handle1: CanvasHostHandle = {
       setControls: vi.fn(async (patch) => {
         currentStatus = {
@@ -126,6 +205,15 @@ describe("shell UI & createStage", () => {
               ? { label: "Save", disabled: false, count: 0, plainNum: 1, size: "md" }
               : { ...currentStatus.controls, ...patch },
         };
+        return currentStatus;
+      }),
+      setGlobals: vi.fn(async (values) => {
+        if (values.dir === "rtl") {
+          return new Promise<StageStatus>((res) => {
+            pendingGlobalsBox.resolve = res;
+          });
+        }
+        currentStatus = { ...currentStatus, globals: { ...values } };
         return currentStatus;
       }),
       mount: vi.fn(async () => {
@@ -139,7 +227,7 @@ describe("shell UI & createStage", () => {
       status: async () => currentStatus,
     };
 
-    const initialControls = await channel1.onCanvasReady(
+    const readyResult = await channel1.onCanvasReady(
       {
         title: "UI/Button",
         layout: "centered",
@@ -153,8 +241,8 @@ describe("shell UI & createStage", () => {
       handle1,
     );
 
-    // Keeps valid URL override and drops stale key
-    expect(initialControls).toEqual({
+    // Keeps valid URL overrides and drops stale key
+    expect(readyResult.controls).toEqual({
       label: "FromUrl",
       disabled: false,
       count: 0,
@@ -162,7 +250,28 @@ describe("shell UI & createStage", () => {
       plainNum: 1,
       size: "md",
     });
+    expect(readyResult.globals).toEqual({ styles: "styled", theme: "dark", dir: "ltr" });
     expect(replaceState).toHaveBeenCalled();
+
+    // Live themeTool toggle pushes setGlobals WITHOUT reloading iframe and does NOT change Shell theme
+    const shellEl = shadow.querySelector(".shell");
+    expect(shellEl?.getAttribute("data-shell-theme")).toBe("light");
+    const canvasThemeBtn = shadow.querySelector('button[aria-label="Canvas theme"]') as HTMLButtonElement;
+    canvasThemeBtn.click();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(handle1.setGlobals).toHaveBeenCalledWith({ styles: "styled", theme: "light", dir: "ltr" });
+    expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("frame")).toBe(frameId1);
+    expect(shellEl?.getAttribute("data-shell-theme")).toBe("light");
+
+    // ToolShellContext helpers (getGlobal, setGlobal edge cases, reset)
+    expect(toolCtxBox.current?.getGlobal("theme")).toBe("light");
+    toolCtxBox.current?.setGlobal("unknown", "x");
+    toolCtxBox.current?.setGlobal("theme", "invalid");
+    toolCtxBox.current?.setGlobal("theme", "light"); // same value no-op
+    toolCtxBox.current?.reset(); // stateless tool no-op
+    toolCtxBox.current?.setGlobal("theme", "dark");
+    await new Promise((r) => setTimeout(r, 10));
+    expect(toolCtxBox.current?.getGlobal("theme")).toBe("dark");
 
     // Update component writeback & status
     channel1.onControlsFromComponent({ disabled: true });
@@ -191,7 +300,7 @@ describe("shell UI & createStage", () => {
     rangeInput.value = "6";
     rangeInput.dispatchEvent(new Event("input"));
 
-    const envSelect = shadow.querySelector('select[aria-label="Environment"]') as HTMLSelectElement;
+    const stylesSelect = shadow.querySelector('select[aria-label="Styles"]') as HTMLSelectElement;
     const backdropSelect = shadow.querySelector('select[aria-label="Canvas backdrop"]') as HTMLSelectElement;
     const ctrlSelect = shadow.querySelector(".controls-grid select") as HTMLSelectElement;
     vi.spyOn(ctrlSelect, "value", "get").mockReturnValueOnce("99");
@@ -199,6 +308,8 @@ describe("shell UI & createStage", () => {
     ctrlSelect.value = "2"; // "lg"
     ctrlSelect.dispatchEvent(new Event("change"));
 
+    // Sidebar footer controls: Canvas backdrop & Shell theme (system/light/dark)
+    expect(shadow.querySelector(".sidebar-footer")).not.toBeNull();
     backdropSelect.value = "dark";
     backdropSelect.dispatchEvent(new Event("change"));
     flush();
@@ -207,6 +318,23 @@ describe("shell UI & createStage", () => {
     backdropSelect.dispatchEvent(new Event("change"));
     flush();
     expect(shadow.querySelector(".frame-shell")?.getAttribute("data-backdrop")).toBe("grid");
+
+    // System prefers-color-scheme updates shellTheme when mode is "system"
+    mql.trigger(true);
+    flush();
+    expect(shellEl?.getAttribute("data-shell-theme")).toBe("dark");
+    mql.trigger(false);
+    flush();
+    expect(shellEl?.getAttribute("data-shell-theme")).toBe("light");
+
+    const darkShellBtn = shadow.querySelector('button[aria-label="Dark theme"]') as HTMLButtonElement;
+    const lightShellBtn = shadow.querySelector('button[aria-label="Light theme"]') as HTMLButtonElement;
+    darkShellBtn.click();
+    flush();
+    expect(shellEl?.getAttribute("data-shell-theme")).toBe("dark");
+    lightShellBtn.click();
+    flush();
+    expect(shellEl?.getAttribute("data-shell-theme")).toBe("light");
 
     await new Promise((r) => setTimeout(r, 10));
     expect(handle1.setControls).toHaveBeenCalledWith({ label: "Typed" });
@@ -233,7 +361,7 @@ describe("shell UI & createStage", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(handle1.mount).toHaveBeenCalledTimes(1);
 
-    // Simulate error & leak diagnostics rendering (with stack/createdAt and without)
+    // Simulate error & leak diagnostics rendering
     channel1.onStatusChange({
       ...currentStatus,
       mounted: false,
@@ -304,6 +432,7 @@ describe("shell UI & createStage", () => {
     await new Promise((r) => setTimeout(r, 1250));
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText.mock.calls[0][0]).toContain("Stage/Scene: button/Playground");
+    expect(writeText.mock.calls[0][0]).toContain('Globals: {"styles":"styled","theme":"dark","dir":"ltr"}');
     expect(writeText.mock.calls[0][0]).not.toContain("embedded=1");
     expect(findBtn("Copy for Agent").textContent).toBe("Copy for Agent");
 
@@ -312,7 +441,11 @@ describe("shell UI & createStage", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(handle1.setControls).toHaveBeenCalledWith(null);
 
-    // Preset buttons + resize drag handle
+    // Preset buttons + explicit height setViewport + resize drag handle
+    toolCtxBox.current?.setViewport(412, 915);
+    flush();
+    expect(iframe.style.width).toBe("412px");
+    expect(iframe.style.height).toBe("915px");
     findBtn("768").click();
     flush();
     expect(iframe.style.width).toBe("768px");
@@ -328,17 +461,6 @@ describe("shell UI & createStage", () => {
     window.dispatchEvent(new MouseEvent("pointerup", { clientX: 550 }));
     flush();
     expect(iframe.getAttribute("data-dragging")).toBe("false");
-
-    // Inspector toggle & Shell theme toggle
-    const shellEl = shadow.querySelector(".shell");
-    expect(shellEl?.getAttribute("data-shell-theme")).toBe("light");
-    const themeBtn = shadow.querySelector('button[aria-label="Toggle shell theme"]') as HTMLButtonElement;
-    themeBtn.click();
-    flush();
-    expect(shellEl?.getAttribute("data-shell-theme")).toBe("dark");
-    themeBtn.click();
-    flush();
-    expect(shellEl?.getAttribute("data-shell-theme")).toBe("light");
 
     const inspectorBtn = shadow.querySelector('button[aria-label="Toggle inspector"]') as HTMLButtonElement;
     inspectorBtn.click();
@@ -372,7 +494,7 @@ describe("shell UI & createStage", () => {
     flush();
     expect(shadow.querySelectorAll(".tree-stage-btn")).toHaveLength(3);
 
-    // Query active status while handle1 is connected (before switching stages/envs)
+    // Query active status while handle1 is connected
     expect((await api.status()).stage).toBe("button");
 
     // Click active scene button (no-op) & other scene button via sidebar
@@ -391,40 +513,65 @@ describe("shell UI & createStage", () => {
     ) as HTMLButtonElement;
     expect(buttonStageBtn.getAttribute("data-open")).toBe("true");
 
-    sashBtn.click(); // switch to sash -> UI/Button stays expanded
+    sashBtn.click();
     flush();
     expect(buttonStageBtn.getAttribute("data-open")).toBe("true");
     expect(shadow.querySelectorAll(".tree-scene-btn")).toHaveLength(2);
 
-    buttonStageBtn.click(); // re-select UI/Button (already open)
+    buttonStageBtn.click();
     flush();
     expect(buttonStageBtn.getAttribute("data-open")).toBe("true");
 
-    buttonStageBtn.click(); // active with scenes -> collapses
+    buttonStageBtn.click();
     flush();
     expect(buttonStageBtn.getAttribute("data-open")).toBe("false");
 
-    buttonStageBtn.click(); // active & collapsed -> re-expands
+    buttonStageBtn.click();
     flush();
     expect(buttonStageBtn.getAttribute("data-open")).toBe("true");
 
-    buttonStageBtn.click(); // collapse while active
+    buttonStageBtn.click();
     flush();
-    sashBtn.click(); // switch away
+    sashBtn.click();
     flush();
-    buttonStageBtn.click(); // click collapsed inactive stage -> re-expands & selects it
+    buttonStageBtn.click();
     flush();
     expect(buttonStageBtn.getAttribute("data-open")).toBe("true");
     expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("stage")).toBe("button");
 
-    // Switch env -> reloads iframe with new frameId, stale channel1 messages ignored, same env no-op
-    envSelect.value = "dark";
-    envSelect.dispatchEvent(new Event("change")); // same env no-op
-    envSelect.value = "unstyled";
-    envSelect.dispatchEvent(new Event("change"));
+    // Trigger pending live setGlobals (dir=rtl), then immediately switch reload:true styles tool so stale setGlobals resolves after frame change
+    const dirBtn = shadow.querySelector('button[aria-label="Text direction"]') as HTMLButtonElement;
+    dirBtn.click(); // sets dir=rtl (no activeHandle right now after stage switch)
+
+    // Reconnect activeHandle on current frame to test pending setGlobals stale guard + styles reload
+    const frameIdCur = new URL(iframe.getAttribute("src") ?? "").searchParams.get("frame") ?? "";
+    const channelCur = getBridgeMap(win).get(frameIdCur);
+    await channelCur?.onCanvasReady(
+      {
+        title: "UI/Button",
+        layout: "padded",
+        scenes: [],
+        activeScene: null,
+        controls: {},
+        stageViewport: 390,
+      },
+      handle1,
+    );
+    dirBtn.click(); // rtl -> ltr (resolves immediately)
+    dirBtn.click(); // ltr -> rtl (stays pending)
+
+    // Switch reload:true styles tool -> reloads iframe with new frameId, stale channel1 & pending setGlobals ignored
+    stylesSelect.value = "styled";
+    stylesSelect.dispatchEvent(new Event("change")); // same value no-op
+    stylesSelect.value = "unstyled";
+    stylesSelect.dispatchEvent(new Event("change"));
     flush();
     const frameId2 = new URL(iframe.getAttribute("src") ?? "").searchParams.get("frame") ?? "";
-    expect(frameId2).not.toBe(frameId1);
+    expect(frameId2).not.toBe(frameIdCur);
+    // Resolve stale pending setGlobals from previous frame -> ignored cleanly
+    pendingGlobalsBox.resolve?.({ ...currentStatus, stage: "stale-globals" });
+    await new Promise((r) => setTimeout(r, 10));
+
     expect(
       await channel1.onCanvasReady(
         { title: "Stale", layout: "padded", scenes: [], activeScene: null, controls: {} },
@@ -434,7 +581,7 @@ describe("shell UI & createStage", () => {
     channel1.onControlsFromComponent({ label: "Ignored" });
     channel1.onStatusChange({ ...currentStatus, stage: "ignored" });
 
-    // Active frame2 onCanvasReady with activeScene: null and pendingRawUrlControls already cleared
+    // Active frame2 onCanvasReady
     const channel2 = getBridgeMap(win).get(frameId2);
     await channel2?.onCanvasReady(
       { title: "UI/Button", layout: "padded", scenes: [], activeScene: null, controls: {} },
@@ -449,7 +596,7 @@ describe("shell UI & createStage", () => {
     flush();
     expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("stage")).toBe("primitives/sash");
 
-    // API methods (including list & check & handle status)
+    // API methods
     expect((await api.status()).stage).toBe("primitives/sash");
     await api.set({ label: "ApiSet" });
     await api.unmount();
@@ -460,8 +607,70 @@ describe("shell UI & createStage", () => {
     api.dispose();
   });
 
-  it("handles empty catalog gracefully and dispatches check/canvas modes via createStage", async () => {
+  it("handles persisted preferences, storage failures, resetGlobal, empty catalog, and check/canvas dispatch", async () => {
+    // 1. Valid stored prefs + explicit reset of a stateful tool
+    const validStorage = createMockStorage({
+      "@embra/stage:prefs": JSON.stringify({ shellThemeMode: "dark", backdrop: "grid" }),
+    });
+    const prefWin = createShellWindow("?g.theme=dark", { storage: validStorage });
+    let resetTheme!: () => void;
+    const resettableTheme = defineTool({
+      id: "theme",
+      initial: "light",
+      render: (ctx) => {
+        resetTheme = ctx.reset;
+        return null;
+      },
+    });
+    const prefApi = (await createStage(
+      {
+        target: prefWin.target,
+        viewport: { width: 640, height: 480 },
+        stages: { "./a.stage.ts": async () => ({ default: {} }) },
+        toolbar: { start: [resettableTheme] },
+      },
+      prefWin.win,
+    )) as Awaited<ReturnType<typeof createStage>> & { dispose(): void };
+    expect(prefWin.target.shadowRoot?.querySelector(".shell")?.getAttribute("data-shell-theme")).toBe("dark");
+    expect(prefWin.target.shadowRoot?.querySelector(".frame-shell")?.getAttribute("data-backdrop")).toBe("grid");
+    const prefIframe = prefWin.target.shadowRoot?.querySelector("iframe") as HTMLIFrameElement | null;
+    expect(prefIframe?.style.width).toBe("640px");
+    resetTheme();
+    resetTheme(); // already at baseline -> no-op
+    prefApi.dispose();
+
+    // 2. Invalid stored prefs JSON & invalid enum values & throwing storage
+    const badEnumStorage = createMockStorage({
+      "@embra/stage:prefs": JSON.stringify({ shellThemeMode: "neon", backdrop: "rainbow" }),
+    });
+    const badEnumWin = createShellWindow("", { storage: badEnumStorage });
+    const badEnumApi = (await createStage({ target: badEnumWin.target, stages: {} }, badEnumWin.win)) as Awaited<
+      ReturnType<typeof createStage>
+    > & { dispose(): void };
+    expect(badEnumWin.target.shadowRoot?.querySelector(".shell")?.getAttribute("data-shell-theme")).toBe("light");
+    badEnumApi.dispose();
+
+    const throwingStorage = {
+      getItem: () => {
+        throw new Error("denied");
+      },
+      setItem: () => {
+        throw new Error("quota");
+      },
+    } as unknown as Storage;
+    const throwWin = createShellWindow("", { storage: throwingStorage });
+    const throwApi = (await createStage({ target: throwWin.target, stages: {} }, throwWin.win)) as Awaited<
+      ReturnType<typeof createStage>
+    > & { dispose(): void };
+    const darkBtn = throwWin.target.shadowRoot?.querySelector(
+      'button[aria-label="Dark theme"]',
+    ) as HTMLButtonElement | null;
+    darkBtn?.click();
+    throwApi.dispose();
+
+    // 3. Empty catalog & no clipboard & no matchMedia
     const { win, target } = createShellWindow();
+    (win as unknown as { matchMedia?: unknown }).matchMedia = undefined;
     const api = (await createStage({ target, stages: {} }, win)) as Awaited<ReturnType<typeof createStage>> & {
       dispose(): void;
     };
@@ -478,7 +687,6 @@ describe("shell UI & createStage", () => {
     copyBtn?.click();
     api.dispose();
 
-    // Copy without navigator.clipboard available
     const winNoClip = createShellWindow();
     (winNoClip.win as unknown as { navigator: unknown }).navigator = {};
     const noClipApi = (await createStage({ target: winNoClip.target, stages: {} }, winNoClip.win)) as Awaited<
@@ -490,19 +698,22 @@ describe("shell UI & createStage", () => {
     copyBtn2?.click();
     noClipApi.dispose();
 
-    // Check mode via createStage (with and without filter)
-    const checkWin = createShellWindow("?check=1");
-    const checkApi = await createStage({ target: checkWin.target, stages: {} }, checkWin.win);
+    // 4. Check mode via createStage (with and without filter/globals)
+    const checkWin = createShellWindow("?check=1&g.theme=dark");
+    const checkApi = await createStage(
+      { target: checkWin.target, stages: {}, toolbar: { start: [themeTool()] } },
+      checkWin.win,
+    );
     expect(checkWin.doc.getElementById("stage-report")?.getAttribute("data-stage-check")).toBe("done");
     expect((await checkApi.list()).stages).toEqual([]);
 
     const checkWin2 = createShellWindow("?check=1&filter=Missing");
     await createStage({ target: checkWin2.target, stages: {} }, checkWin2.win);
 
-    // Canvas mode via createStage (with envs and without envs)
-    const canvasWin = createShellWindow("?canvas=1");
+    // 5. Canvas mode via createStage
+    const canvasWin = createShellWindow("?canvas=1&g.theme=dark");
     const canvasApi = await createStage(
-      { target: canvasWin.target, stages: {}, envs: [{ id: "light", label: "Light" }] },
+      { target: canvasWin.target, stages: {}, toolbar: { start: [themeTool()] } },
       canvasWin.win,
     );
     expect((await canvasApi.status()).errors[0].message).toContain("No stages available");
@@ -530,7 +741,6 @@ describe("shell UI & createStage", () => {
   });
 
   it("supports static manifest, background discovery merge, nested title folders, and dispose cancellation", async () => {
-    // 1. Complete manifest skips background discovery and builds nested case-merged folders
     const full = createShellWindow();
     const fullApi = (await createStage(
       {
@@ -560,7 +770,6 @@ describe("shell UI & createStage", () => {
     expect(full.doc.querySelectorAll('iframe[data-stage-runner="true"]')).toHaveLength(0);
     fullApi.dispose();
 
-    // 2. Partial manifest: scenes-only upgrades folder casing when explicit title merges, and skips liveLoadedStages
     const bg = createShellWindow();
     const bgApi = (await createStage(
       {
@@ -588,7 +797,7 @@ describe("shell UI & createStage", () => {
       setControls: async () => ({
         stage: "button",
         scene: "Live",
-        env: null,
+        globals: {},
         viewport: { width: 800, height: 600 },
         mounted: true,
         controls: {},
@@ -597,6 +806,7 @@ describe("shell UI & createStage", () => {
         leakCount: null,
         leaks: null,
       }),
+      setGlobals: async () => noopHandle.setControls(null),
       mount: async () => noopHandle.setControls(null),
       unmount: async () => noopHandle.setControls(null),
       status: async () => noopHandle.setControls(null),
@@ -614,7 +824,6 @@ describe("shell UI & createStage", () => {
         noopHandle,
       );
 
-    // Fulfill all sequential discovery runner iframes
     for (const [id, title] of [
       ["button", "Components/StaleButton"],
       ["primitives/alpha", ""],
@@ -652,7 +861,6 @@ describe("shell UI & createStage", () => {
     });
     bgApi.dispose();
 
-    // 3. Disposing before background discovery finishes ignores late results
     const cancelled = createShellWindow();
     const cancelledApi = (await createStage(
       {

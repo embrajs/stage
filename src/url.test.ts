@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ctrl } from "./controls";
+import { defineTool } from "./globals";
 import {
   buildCanvasUrl,
   buildCheckUrl,
@@ -48,9 +49,9 @@ describe("url protocol & path normalization", () => {
     expect(matchStageFilter("button-group/primary", "button/")).toBe(false);
   });
 
-  it("parses and builds shell, canvas, internal iframe, and check URLs", () => {
+  it("parses and builds shell, canvas, internal iframe, and check URLs with g.* globals", () => {
     const parsed = parseStageUrl(
-      "?canvas=1&embedded=1&frame=f1&stage=button&scene=Playground&env=dark&w=375&h=0&c.label=Hi&c.=bad",
+      "?canvas=1&embedded=1&frame=f1&stage=button&scene=Playground&g.theme=dark&g.=bad&w=375&h=0&c.label=Hi&c.=bad",
     );
     expect(parsed).toEqual({
       mode: "canvas",
@@ -59,10 +60,10 @@ describe("url protocol & path normalization", () => {
       frame: "f1",
       stage: "button",
       scene: "Playground",
-      env: "dark",
       filter: null,
       width: 375,
       height: null,
+      globalsRaw: { theme: "dark" },
       controlsRaw: { label: "Hi" },
     });
 
@@ -74,36 +75,52 @@ describe("url protocol & path normalization", () => {
       label: ctrl.text("Save"),
       disabled: ctrl.bool(false),
     };
+    const tools = [
+      defineTool({ id: "theme", initial: "light", render: () => null }),
+      defineTool({ id: "dir", initial: "ltr", render: () => null }),
+    ];
+
     expect(parseControlsFromUrl(schema, { label: "Go", disabled: "1", extra: "x" })).toEqual({
       label: "Go",
       disabled: true,
     });
     expect(parseControlsFromUrl(schema, { disabled: "invalid" })).toEqual({});
 
-    const base = "http://localhost:5173/stage.html?canvas=1&embedded=1&frame=old&c.old=1&keep=yes";
+    const base = "http://localhost:5173/stage.html?canvas=1&embedded=1&frame=old&g.old=1&c.old=1&keep=yes";
     const shellUrl = buildShellUrl(base, {
       stage: "button",
       scene: "Playground",
-      env: "dark",
+      tools,
+      baselineGlobals: { theme: "light", dir: "ltr" },
+      globals: { theme: "dark", dir: "ltr" },
       width: 375.4,
       height: 667,
       schema,
       controls: { label: "Save", disabled: true, extra: "x" },
     });
     expect(shellUrl).toBe(
-      "http://localhost:5173/stage.html?keep=yes&stage=button&scene=Playground&env=dark&w=375&h=667&c.disabled=1",
+      "http://localhost:5173/stage.html?keep=yes&stage=button&scene=Playground&g.theme=dark&w=375&h=667&c.disabled=1",
     );
 
+    // Without baselineGlobals, compares against tool.initial; missing global key skipped
     const canvasUrl = buildCanvasUrl(shellUrl, {
       stage: "button",
       scene: "Playground",
-      env: "dark",
+      tools,
+      globals: { theme: "dark" },
       schema,
       controls: { label: "Next", disabled: false },
     });
     expect(canvasUrl).toBe(
-      "http://localhost:5173/stage.html?keep=yes&canvas=1&stage=button&scene=Playground&env=dark&c.label=Next",
+      "http://localhost:5173/stage.html?keep=yes&canvas=1&stage=button&scene=Playground&g.theme=dark&c.label=Next",
     );
+
+    // Without tools, writes raw defined globals directly
+    const rawGlobalsUrl = buildCanvasUrl("http://localhost:5173/", {
+      stage: "button",
+      globals: { theme: "dark", skip: undefined },
+    });
+    expect(rawGlobalsUrl).toBe("http://localhost:5173/?canvas=1&stage=button&g.theme=dark");
 
     const iframeUrl = buildInternalIframeUrl(canvasUrl, {
       stage: "button",
@@ -119,12 +136,13 @@ describe("url protocol & path normalization", () => {
     const checkUrl = buildCheckUrl(base, {
       stage: "button/",
       filter: "Play",
-      env: "light",
+      tools,
+      globals: { theme: "dark" },
       width: 1024,
       height: 768,
     });
     expect(checkUrl).toBe(
-      "http://localhost:5173/stage.html?keep=yes&check=1&stage=button%2F&filter=Play&env=light&w=1024&h=768",
+      "http://localhost:5173/stage.html?keep=yes&check=1&stage=button%2F&filter=Play&g.theme=dark&w=1024&h=768",
     );
 
     expect(buildCheckUrl("http://localhost:5173/", {})).toBe("http://localhost:5173/?check=1");

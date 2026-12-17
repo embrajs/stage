@@ -28,7 +28,7 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
   const page = await context.newPage();
 
   try {
-    // 1. ?check=1 mixed DOM + React + failure cases + empty filter
+    // 1. ?check=1 mixed DOM + React + self-hosted Shell + failure cases + empty filter
     const domReport = await fetchCheckReport(page, `${baseUrl}?check=1&stage=dom-demo`);
     assert.equal(domReport.ok, true);
     assert.equal(domReport.matched, 3);
@@ -73,7 +73,7 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     assert.equal(emptyReport.matched, 0);
 
     // 2. First layout ResizeObserver
-    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=FirstLayoutResize&env=light`, {
+    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=FirstLayoutResize&g.styles=styled`, {
       waitUntil: "domcontentloaded",
     });
     const measuredWidth = page.locator("[data-measured-width]");
@@ -81,15 +81,126 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     await page.waitForFunction(() => document.querySelector("[data-measured-width]")?.textContent === "200");
     assert.equal(await measuredWidth.textContent(), "200");
 
-    // 3. Shell ShadowRoot + Reset + Reload restoring default on first render
-    await page.goto(`${baseUrl}?stage=dom-demo&scene=Playground&env=dark&c.count=5`, {
+    // 3. Shell ShadowRoot + live theme/dir/locale tools + decoupled Shell theme + Reset & Reload
+    await page.goto(`${baseUrl}?stage=dom-demo&scene=Playground&g.styles=styled&g.theme=dark&c.count=5`, {
       waitUntil: "domcontentloaded",
     });
     const frame = page.frameLocator("iframe.canvas-frame");
     await frame.locator("[data-readout]").waitFor({ state: "visible" });
     assert.equal(await frame.locator("[data-readout]").textContent(), "Save #5 (md)");
     assert.equal(await page.evaluate(() => Boolean(document.getElementById("app")?.shadowRoot)), true);
+    const iconMask = await page.evaluate(() => {
+      const icon = document.getElementById("app")?.shadowRoot?.querySelector(".i-lucide-search");
+      return icon ? getComputedStyle(icon).maskImage || getComputedStyle(icon).webkitMaskImage : "";
+    });
+    assert(iconMask.includes("data:image/svg+xml"), `Expected UnoCSS icon mask, got: ${iconMask}`);
 
+    // Verify 2-tier responsive toolbar (compact density + Priority-Plus overflow popover + zero horizontal scroll)
+    const measureToolbar = () =>
+      page.evaluate(() => {
+        const root = document.getElementById("app")?.shadowRoot;
+        const header = root?.querySelector("header.toolbar") as HTMLElement | null;
+        const start = root?.querySelector(".toolbar-slot-start")?.getBoundingClientRect();
+        const center = root?.querySelector(".toolbar-slot-center")?.getBoundingClientRect();
+        const end = root?.querySelector(".toolbar-slot-end")?.getBoundingClientRect();
+        const overflowBtn = root?.querySelector('button[aria-label="More tools"]') as HTMLButtonElement | null;
+        const compactViewport = Boolean(root?.querySelector('select[aria-label="Viewport"]'));
+        const segmentedViewport = Boolean(root?.querySelector(".toolbar-slot-center .segmented"));
+        return {
+          clientWidth: header?.clientWidth ?? 0,
+          scrollWidth: header?.scrollWidth ?? 0,
+          startRight: start?.right ?? 0,
+          centerLeft: center?.left ?? 0,
+          centerRight: center?.right ?? 0,
+          endLeft: end?.left ?? 0,
+          overflowVisible: Boolean(overflowBtn && !overflowBtn.hidden),
+          compactViewport,
+          segmentedViewport,
+        };
+      });
+
+    // Stage 0 at 1280px: segmented viewport, no overflow, no horizontal scroll
+    await page.waitForFunction(() =>
+      Boolean(document.getElementById("app")?.shadowRoot?.querySelector(".toolbar-slot-center .segmented")),
+    );
+    const wide = await measureToolbar();
+    assert(wide.segmentedViewport, `Expected segmented viewport at 1280px: ${JSON.stringify(wide)}`);
+    assert(!wide.overflowVisible, `Expected no overflow button at 1280px: ${JSON.stringify(wide)}`);
+    assert(
+      wide.scrollWidth <= wide.clientWidth + 1,
+      `Unexpected horizontal overflow at 1280px: ${JSON.stringify(wide)}`,
+    );
+
+    // Stage 1 at 900px: compact select viewport, zero overlap, no horizontal scroll
+    await page.setViewportSize({ width: 900, height: 800 });
+    await page.waitForFunction(() =>
+      Boolean(document.getElementById("app")?.shadowRoot?.querySelector('select[aria-label="Viewport"]')),
+    );
+    const compact = await measureToolbar();
+    assert(compact.compactViewport, `Expected compact select viewport at 900px: ${JSON.stringify(compact)}`);
+    assert(
+      compact.startRight <= compact.centerLeft + 1 && compact.centerRight <= compact.endLeft + 1,
+      `Toolbar slots overlapped at 900px: ${JSON.stringify(compact)}`,
+    );
+    assert(
+      compact.scrollWidth <= compact.clientWidth + 1,
+      `Unexpected horizontal overflow at 900px: ${JSON.stringify(compact)}`,
+    );
+
+    // Stage 2 at 680px: user tools overflow into native popover="auto" menu, live controls keep working inside popover
+    await page.setViewportSize({ width: 680, height: 800 });
+    await page.waitForFunction(() => {
+      const btn = document
+        .getElementById("app")
+        ?.shadowRoot?.querySelector('button[aria-label="More tools"]') as HTMLButtonElement | null;
+      return Boolean(btn && !btn.hidden);
+    });
+    const narrow = await measureToolbar();
+    assert(narrow.overflowVisible, `Expected overflow button at 680px: ${JSON.stringify(narrow)}`);
+    assert(
+      narrow.scrollWidth <= narrow.clientWidth + 1,
+      `Unexpected horizontal overflow at 680px: ${JSON.stringify(narrow)}`,
+    );
+
+    await page.getByRole("button", { name: "More tools" }).click();
+    const popoverOpen = await page.evaluate(() =>
+      Boolean(document.getElementById("app")?.shadowRoot?.querySelector(".toolbar-overflow-menu:popover-open")),
+    );
+    assert.equal(popoverOpen, true);
+
+    // Clicking overflowed dirTool inside popover live-updates iframe dir
+    await page.getByRole("button", { name: "Text direction" }).click();
+    await page.waitForFunction(() => new URL(window.location.href).searchParams.get("g.dir") === "rtl");
+    assert.equal(await frame.locator("html").evaluate((el) => el.getAttribute("dir")), "rtl");
+    // Reset dir back to ltr before remaining checks
+    await page.getByRole("button", { name: "Text direction" }).click();
+    await page.waitForFunction(() => !new URL(window.location.href).searchParams.has("g.dir"));
+
+    // Restore to 1280px -> all tools return inline, popover closes, segmented viewport restored
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForFunction(() =>
+      Boolean(document.getElementById("app")?.shadowRoot?.querySelector(".toolbar-slot-center .segmented")),
+    );
+    const restored = await measureToolbar();
+    assert(
+      restored.segmentedViewport && !restored.overflowVisible,
+      `Failed to restore toolbar at 1280px: ${JSON.stringify(restored)}`,
+    );
+    assert.equal(await frame.locator("html").evaluate((el) => el.getAttribute("data-theme")), "dark");
+
+    // Toggle Canvas theme live (no iframe reload, does NOT change Shell theme)
+    const initialFrameSrc = await page.locator("iframe.canvas-frame").getAttribute("src");
+    await page.getByRole("button", { name: "Canvas theme" }).click();
+    await page.waitForFunction(() => !new URL(window.location.href).searchParams.has("g.theme"));
+    assert.equal(await page.locator("iframe.canvas-frame").getAttribute("src"), initialFrameSrc);
+    assert.equal(await frame.locator("html").evaluate((el) => el.getAttribute("data-theme")), "light");
+
+    // Toggle RTL live via dirTool
+    await page.getByRole("button", { name: "Text direction" }).click();
+    await page.waitForFunction(() => new URL(window.location.href).searchParams.get("g.dir") === "rtl");
+    assert.equal(await frame.locator("html").evaluate((el) => el.getAttribute("dir")), "rtl");
+
+    // Reset controls & reload restores default on first render
     await page.getByRole("button", { name: "Reset" }).click();
     await page.waitForFunction(() => !new URL(window.location.href).searchParams.has("c.count"));
     assert.equal(await frame.locator("[data-readout]").textContent(), "Save #0 (md)");
@@ -99,7 +210,7 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     assert.equal(await frame.locator("[data-readout]").textContent(), "Save #0 (md)");
 
     // 4. Viewport @media consistency (375px Shell iframe vs resized standalone Canvas)
-    await page.goto(`${baseUrl}?stage=dom-demo&scene=Playground&env=light`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${baseUrl}?stage=dom-demo&scene=Playground&g.styles=styled`, { waitUntil: "domcontentloaded" });
     await frame.locator("[data-responsive-box]").waitFor({ state: "visible" });
     const fullColor = await frame.locator("[data-responsive-box]").evaluate((el) => getComputedStyle(el).color);
     assert.equal(fullColor, "rgb(21, 19, 18)");
@@ -110,7 +221,7 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     assert.equal(narrowIframeColor, "rgb(251, 74, 27)");
 
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&env=light`, {
+    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.styles=styled`, {
       waitUntil: "domcontentloaded",
     });
     await page.locator("[data-responsive-box]").waitFor({ state: "visible" });
@@ -119,9 +230,9 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     const narrowCanvasColor = await page.locator("[data-responsive-box]").evaluate((el) => getComputedStyle(el).color);
     assert.equal(narrowCanvasColor, "rgb(251, 74, 27)");
 
-    // 5. Dev env=unstyled vs env=dark isolation
+    // 5. Dev g.styles=unstyled vs g.styles=styled&g.theme=dark isolation
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&env=unstyled`, {
+    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.styles=unstyled`, {
       waitUntil: "domcontentloaded",
     });
     await page.locator("[data-readout]").waitFor({ state: "visible" });
@@ -129,11 +240,11 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
       theme: document.documentElement.getAttribute("data-theme"),
       bg: getComputedStyle(document.body).backgroundColor,
     }));
-    assert.equal(unstyledDev.theme, null);
+    assert.equal(unstyledDev.theme, "light");
     assert.notEqual(unstyledDev.bg, "rgb(21, 19, 18)");
     assert.notEqual(unstyledDev.bg, "rgb(253, 249, 245)");
 
-    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&env=dark`, {
+    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.styles=styled&g.theme=dark`, {
       waitUntil: "domcontentloaded",
     });
     await page.locator("[data-readout]").waitFor({ state: "visible" });
@@ -153,8 +264,8 @@ async function runProdSuite(browser: Browser, baseUrl: string): Promise<void> {
   const page = await context.newPage();
 
   try {
-    // 1. Prod env=unstyled vs env=dark CSS isolation
-    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&env=unstyled`, {
+    // 1. Prod g.styles=unstyled vs g.styles=styled&g.theme=dark CSS isolation
+    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.styles=unstyled`, {
       waitUntil: "domcontentloaded",
     });
     await page.locator("[data-readout]").waitFor({ state: "visible" });
@@ -163,11 +274,11 @@ async function runProdSuite(browser: Browser, baseUrl: string): Promise<void> {
       styles: document.querySelectorAll("style").length,
       links: document.querySelectorAll('link[rel="stylesheet"]').length,
     }));
-    assert.equal(unstyledProd.theme, null);
+    assert.equal(unstyledProd.theme, "light");
     assert.equal(unstyledProd.styles, 0);
     assert.equal(unstyledProd.links, 0);
 
-    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&env=dark`, {
+    await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.styles=styled&g.theme=dark`, {
       waitUntil: "domcontentloaded",
     });
     await page.locator("[data-readout]").waitFor({ state: "visible" });

@@ -74,25 +74,22 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
           activeStageId$: store.activeStageId$,
           activeSceneName$: store.activeSceneName$,
           filterQuery$,
+          backdrop$: store.backdrop$,
+          shellThemeMode$: store.shellThemeMode$,
           onSelectStage: store.selectStage,
+          onSelectBackdrop: store.setBackdrop,
+          onSelectShellThemeMode: store.setShellThemeMode,
         }),
       ),
       s.h(
         Toolbar({
-          envs: store.envs,
-          activeEnvId$: store.activeEnvId$,
-          viewportWidth$: store.viewportWidth$,
+          toolbar: store.toolbar,
+          getToolContext: store.getToolContext,
           status$: store.canvasStatus$,
-          backdrop$: store.backdrop$,
-          shellTheme$: store.shellTheme$,
           inspectorOpen$: store.inspectorOpen$,
           copied$,
           canvasUrl$: store.canvasUrl$,
-          onSelectEnv: store.selectEnv,
-          onSelectPreset: store.setViewportPreset,
           onToggleMount: store.toggleMount,
-          onSelectBackdrop: store.setBackdrop,
-          onToggleTheme: store.toggleTheme,
           onCopy: () => {
             store.copyForAgent();
             copied$.set(true);
