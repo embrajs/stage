@@ -23,10 +23,10 @@ import { collectStatefulTools, getBaselineGlobals, parseGlobalsFromRaw, resolveG
 import type {
   CheckOptions,
   CheckReport,
-  CreateStageOptions,
   LeakTrackingStatus,
   NormalizedScene,
   RendererSession,
+  StageAppConfig,
   StageCanvasContext,
   StageColorScheme,
   StageDefinition,
@@ -153,7 +153,8 @@ function renderCanvasError(container: HTMLElement, message: string, doc: Documen
 }
 
 export async function runCanvasMode(
-  options: CreateStageOptions,
+  target: HTMLElement | null,
+  options: StageAppConfig,
   catalog: NormalizedStageCatalog,
   parsed: ParsedStageUrl,
   deps: CanvasRunDeps,
@@ -194,8 +195,8 @@ export async function runCanvasMode(
     const probe = probeParentHostBridge(parsed.frame, currentWindow);
     if (!probe.ok) {
       preMountErrors.push({ source: "bridge", message: probe.reason });
-      if (options.target) {
-        renderCanvasError(options.target, probe.reason, doc);
+      if (target) {
+        renderCanvasError(target, probe.reason, doc);
       }
     } else {
       bridgeChannel = probe.channel;
@@ -265,7 +266,7 @@ export async function runCanvasMode(
     }
   }
 
-  const container = options.target;
+  const container = target;
   if (!container) {
     preMountErrors.push({ source: "load", message: "Missing target container element." });
   }

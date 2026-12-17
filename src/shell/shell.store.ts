@@ -17,7 +17,7 @@ import {
 import type {
   CheckOptions,
   ControlSchema,
-  CreateStageOptions,
+  StageAppConfig,
   StageBrandConfig,
   StageGlobalApi,
   StageStatus,
@@ -135,7 +135,7 @@ export interface ShellStore {
 }
 
 export function createShellStore(
-  options: CreateStageOptions,
+  options: StageAppConfig,
   catalog: NormalizedStageCatalog,
   parsed: ParsedStageUrl,
   currentWindow: Window,

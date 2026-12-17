@@ -4,11 +4,11 @@ import { collectStatefulTools, normalizeViewportConfig } from "./globals";
 import type {
   CheckOptions,
   CheckReport,
-  CreateStageOptions,
   FileError,
   LeakTrackingStatus,
   SceneCheckResult,
   SceneCheckStatus,
+  StageAppConfig,
   StageError,
   StageGlobalApi,
   StageListEntry,
@@ -89,7 +89,7 @@ function toStageListEntry(
 }
 
 export async function discoverStages(
-  options: CreateStageOptions,
+  options: StageAppConfig,
   stageFilter?: string,
   globals?: Readonly<Record<string, unknown>>,
   timeoutMs: number = options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
@@ -195,7 +195,7 @@ interface MatchedSceneTask {
 }
 
 export async function runCheck(
-  options: CreateStageOptions,
+  options: StageAppConfig,
   checkOpts: CheckOptions = {},
   currentWindow: Window = window,
 ): Promise<CheckReport> {
@@ -373,7 +373,8 @@ export async function runCheck(
 }
 
 export async function runCheckMode(
-  options: CreateStageOptions,
+  target: HTMLElement | null,
+  options: StageAppConfig,
   checkOpts: CheckOptions,
   currentWindow: Window = window,
 ): Promise<StageGlobalApi> {
@@ -403,7 +404,7 @@ export async function runCheckMode(
   currentWindow.__EMBRA_STAGE__ = api;
 
   const report = await runCheck(options, checkOpts, currentWindow);
-  const host = options.target ?? currentWindow.document.body;
+  const host = target ?? currentWindow.document.body;
   const existing = currentWindow.document.getElementById("stage-report");
   if (existing) {
     existing.remove();

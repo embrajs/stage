@@ -4,7 +4,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { build, createServer, preview } from "vite";
 import type { CheckReport } from "../src/types";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
+const stageRoot = fileURLToPath(new URL("../stages", import.meta.url));
 
 async function launchBrowser(): Promise<Browser> {
   try {
@@ -412,7 +412,7 @@ async function main(): Promise<void> {
   const browser = await launchBrowser();
   process.env.NODE_ENV = "development";
   const devServer = await createServer({
-    root,
+    root: stageRoot,
     mode: "development",
     logLevel: "silent",
     server: { port: 0, strictPort: false },
@@ -420,20 +420,22 @@ async function main(): Promise<void> {
 
   try {
     await devServer.listen();
-    const devBase = `${devServer.resolvedUrls?.local[0]}stage.html`;
+    const devBase = devServer.resolvedUrls?.local[0];
+    assert(devBase, "Missing dev server URL");
     await runDevSuite(browser, devBase);
     await devServer.close();
 
     process.env.NODE_ENV = "production";
-    await build({ root, mode: "production", logLevel: "silent" });
+    await build({ root: stageRoot, mode: "production", logLevel: "silent" });
     const previewServer = await preview({
-      root,
+      root: stageRoot,
       mode: "production",
       logLevel: "silent",
       preview: { port: 0, strictPort: false },
     });
     try {
-      const prodBase = `${previewServer.resolvedUrls?.local[0]}stage.html`;
+      const prodBase = previewServer.resolvedUrls?.local[0];
+      assert(prodBase, "Missing preview server URL");
       await runProdSuite(browser, prodBase);
     } finally {
       await previewServer.close();

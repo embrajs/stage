@@ -1,23 +1,21 @@
-import { createStage, type StageLoader } from "@embra/stage";
+import { createStageApp, type StageLoader } from "@embra/stage";
 import { backgroundTool, dirTool, localeTool, themeTool, viewportTool } from "@embra/stage/tools";
 
-const globStages = import.meta.glob("./stages/**/*.stage.{ts,tsx}") as Record<string, StageLoader>;
+const globStages = import.meta.glob("./**/*.stage.{ts,tsx}") as Record<string, StageLoader>;
 const includeBroken = new URLSearchParams(window.location.search).get("includeBroken") === "1";
 
 const stages: Record<string, StageLoader> = includeBroken
   ? {
       ...globStages,
-      "./stages/diagnostics/broken.stage.ts": async () => {
+      "./diagnostics/broken.stage.ts": async () => {
         throw new Error("Simulated stage import failure");
       },
     }
   : globStages;
 
-const loadTheme = () => import("./stages/theme.css");
+const loadTheme = () => import("./theme.css");
 
-createStage({
-  target: document.getElementById("app"),
-  root: "stages",
+const app = createStageApp({
   stages,
   toolbar: {
     start: [
@@ -46,3 +44,5 @@ createStage({
     center: [viewportTool()],
   },
 });
+
+app.mount("#app");

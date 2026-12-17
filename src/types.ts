@@ -278,17 +278,23 @@ export interface StageBrandConfig {
   readonly href?: string;
 }
 
-export interface CreateStageOptions {
-  readonly target: HTMLElement | null;
+export type StageMountTarget = HTMLElement | string | null;
+
+export interface StageAppConfig {
+  readonly stages: Readonly<Record<string, StageLoader>>;
   readonly root?: string;
   readonly brand?: StageBrandConfig;
   readonly layout?: StageLayout;
   readonly viewport?: ViewportConfig;
   readonly setup?: StageSetup;
   readonly toolbar?: ToolbarConfig;
-  readonly stages: Readonly<Record<string, StageLoader>>;
   readonly manifest?: Readonly<Record<string, StageManifestEntry>>;
   readonly timeoutMs?: number;
+}
+
+export interface StageApp {
+  readonly config: StageAppConfig;
+  mount(target?: StageMountTarget, currentWindow?: Window): Promise<StageGlobalApi>;
 }
 
 export type LeakTrackingStatus = "active" | "inactive" | "not-applicable";

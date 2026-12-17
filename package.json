@@ -44,9 +44,9 @@
     "build": "node scripts/build.ts",
     "build:min": "MINIFY=true node scripts/build.ts && echo '' && gzip-size dist/index.mjs",
     "check": "npm run lint:fix && npm run ts-check && npm run test:coverage && npm run build",
-    "stage": "vite --open /stage.html",
-    "stage:build": "npm run build && vite build",
-    "stage:preview": "vite preview --open /stage.html",
+    "stage": "vite stages --open",
+    "stage:build": "npm run build && vite build stages",
+    "stage:preview": "vite preview stages --open",
     "release": "commit-and-tag-version"
   },
   "keywords": [],

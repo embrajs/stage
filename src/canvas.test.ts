@@ -7,7 +7,7 @@ import { ctrl } from "./controls";
 import { defineStage } from "./dom-renderer";
 import { defineTool } from "./globals";
 import { backgroundTool, themeTool } from "./tools/index";
-import type { CreateStageOptions, Renderer, StageStatus } from "./types";
+import type { Renderer, StageAppConfig, StageStatus } from "./types";
 import { normalizeStageEntries, parseStageUrl } from "./url";
 
 function createTestWindow(search: string, parent?: Window): Window {
@@ -63,8 +63,7 @@ describe("canvas runtime", () => {
       },
     });
 
-    const options: CreateStageOptions = {
-      target: null,
+    const options: StageAppConfig = {
       root: "stages",
       stages: {
         "./stages/button.stage.ts": async () => ({ default: goodStage }),
@@ -80,6 +79,7 @@ describe("canvas runtime", () => {
     // Fails explicitly when bridge is missing
     await expect(
       runCanvasMode(
+        null,
         options,
         catalog,
         parseStageUrl("?canvas=1&discover=1&frame=missing"),
@@ -90,6 +90,7 @@ describe("canvas runtime", () => {
 
     const win = createTestWindow("?canvas=1&discover=1&frame=disc-1&stage=button", parentWin);
     const api = await runCanvasMode(
+      null,
       options,
       catalog,
       parseStageUrl("?canvas=1&discover=1&frame=disc-1&stage=button"),
@@ -115,8 +116,7 @@ describe("canvas runtime", () => {
         Plain: () => el("div", "plain"),
       },
     });
-    const allOptions: CreateStageOptions = {
-      target: null,
+    const allOptions: StageAppConfig = {
       root: "stages",
       layout: "centered",
       stages: {
@@ -132,6 +132,7 @@ describe("canvas runtime", () => {
     };
     const allCatalog = normalizeStageEntries(allOptions.stages, allOptions.root);
     await runCanvasMode(
+      null,
       allOptions,
       allCatalog,
       parseStageUrl("?canvas=1&discover=1&frame=disc-2"),
@@ -197,8 +198,7 @@ describe("canvas runtime", () => {
       expect(ctx.colorScheme$.get()).toBe("dark");
     });
     const styleLoad = vi.fn(async () => {});
-    const options: CreateStageOptions = {
-      target,
+    const options: StageAppConfig = {
       root: "stages",
       layout: "centered",
       setup: setupFn,
@@ -219,6 +219,7 @@ describe("canvas runtime", () => {
     const catalog = normalizeStageEntries(options.stages, options.root);
 
     const api = await runCanvasMode(
+      target,
       options,
       catalog,
       parseStageUrl(win.location.search),
@@ -270,7 +271,8 @@ describe("canvas runtime", () => {
     win2.document.body.remove();
     const catalog2 = normalizeStageEntries({ "./stages/button.stage.ts": async () => ({ default: stage }) }, "stages");
     await runCanvasMode(
-      { target: target2, stages: { "./stages/button.stage.ts": async () => ({ default: stage }) } },
+      target2,
+      { stages: { "./stages/button.stage.ts": async () => ({ default: stage }) } },
       catalog2,
       parseStageUrl("?canvas=1&scene=Full"),
       { list: vi.fn(), check: vi.fn() },
@@ -348,15 +350,21 @@ describe("canvas runtime", () => {
     const target = win.document.createElement("div");
     win.document.body.appendChild(target);
 
-    const options: CreateStageOptions = {
-      target,
+    const options: StageAppConfig = {
       root: "stages",
       stages: { "./stages/button.stage.ts": async () => ({ default: stage }) },
       toolbar: { start: [themeTool(), noteTool, passiveTool] },
     };
     const catalog = normalizeStageEntries(options.stages, options.root);
 
-    await runCanvasMode(options, catalog, parseStageUrl(win.location.search), { list: vi.fn(), check: vi.fn() }, win);
+    await runCanvasMode(
+      target,
+      options,
+      catalog,
+      parseStageUrl(win.location.search),
+      { list: vi.fn(), check: vi.fn() },
+      win,
+    );
 
     expect(target.textContent).toBe("FromShell");
     expect(win.document.documentElement.getAttribute("data-theme")).toBe("dark");
@@ -393,7 +401,8 @@ describe("canvas runtime", () => {
     registerHostBridgeChannel("emb-fail", { onCanvasReady: onReadyFail }, parentFail);
     const winFail = createTestWindow("?canvas=1&embedded=1&frame=emb-fail", parentFail);
     await runCanvasMode(
-      { target: null, stages: {} },
+      null,
+      { stages: {} },
       normalizeStageEntries({}),
       parseStageUrl(winFail.location.search),
       { list: vi.fn(), check: vi.fn() },
@@ -414,7 +423,8 @@ describe("canvas runtime", () => {
     const winOk = createTestWindow("?canvas=1&embedded=1&frame=emb-ok", parentOk);
     const bare = defineStage({ scenes: { S: { layout: "fullscreen", render: () => el("div", "ok") } } });
     await runCanvasMode(
-      { target: winOk.document.createElement("div"), stages: { "./bare.stage.ts": async () => ({ default: bare }) } },
+      winOk.document.createElement("div"),
+      { stages: { "./bare.stage.ts": async () => ({ default: bare }) } },
       normalizeStageEntries({ "./bare.stage.ts": async () => ({ default: bare }) }),
       parseStageUrl(winOk.location.search),
       { list: vi.fn(), check: vi.fn() },
@@ -429,7 +439,8 @@ describe("canvas runtime", () => {
     registerHostBridgeChannel("emb-miss", { onCanvasReady: onReadyMissingScene }, parentOk);
     const winMiss = createTestWindow("?canvas=1&embedded=1&frame=emb-miss&scene=Nope", parentOk);
     await runCanvasMode(
-      { target: winMiss.document.createElement("div"), stages: { "./bare.stage.ts": async () => ({ default: bare }) } },
+      winMiss.document.createElement("div"),
+      { stages: { "./bare.stage.ts": async () => ({ default: bare }) } },
       normalizeStageEntries({ "./bare.stage.ts": async () => ({ default: bare }) }),
       parseStageUrl(winMiss.location.search),
       { list: vi.fn(), check: vi.fn() },
@@ -447,7 +458,8 @@ describe("canvas runtime", () => {
     const target1 = winBridgeErr.document.createElement("div");
     winBridgeErr.document.body.appendChild(target1);
     const api1 = await runCanvasMode(
-      { target: target1, stages: {} },
+      target1,
+      { stages: {} },
       normalizeStageEntries({}),
       parseStageUrl(winBridgeErr.location.search),
       { list: vi.fn(), check: vi.fn() },
@@ -457,7 +469,8 @@ describe("canvas runtime", () => {
     expect(target1.querySelector("[data-stage-error]")?.textContent).toContain("no parent window");
 
     await runCanvasMode(
-      { target: null, stages: {} },
+      null,
+      { stages: {} },
       normalizeStageEntries({}),
       parseStageUrl(winBridgeErr.location.search),
       { list: vi.fn(), check: vi.fn() },
@@ -468,8 +481,8 @@ describe("canvas runtime", () => {
     const winGlobalErr = createTestWindow("?canvas=1&stage=a&g.theme=missing");
     const target2 = winGlobalErr.document.createElement("div");
     const api2 = await runCanvasMode(
+      target2,
       {
-        target: target2,
         stages: { "./a.stage.ts": async () => ({ default: validStage }) },
         toolbar: { start: [themeTool([{ id: "styled", label: "Styled" }])] },
       },
@@ -485,8 +498,8 @@ describe("canvas runtime", () => {
     // 3. Global setup throw & tool apply throw
     const winSetupErr = createTestWindow("?canvas=1&stage=a");
     const apiSetupErr = await runCanvasMode(
+      winSetupErr.document.createElement("div"),
       {
-        target: winSetupErr.document.createElement("div"),
         stages: { "./a.stage.ts": async () => ({ default: validStage }) },
         setup: async () => {
           throw new Error("setup boom");
@@ -501,8 +514,8 @@ describe("canvas runtime", () => {
 
     const winToolLoadErr = createTestWindow("?canvas=1&stage=a&g.theme=broken");
     const api3 = await runCanvasMode(
+      winToolLoadErr.document.createElement("div"),
       {
-        target: winToolLoadErr.document.createElement("div"),
         stages: { "./a.stage.ts": async () => ({ default: validStage }) },
         toolbar: {
           start: [
@@ -531,7 +544,8 @@ describe("canvas runtime", () => {
       "./a.stage.tsx": async () => ({ default: {} }),
     });
     const apiDup = await runCanvasMode(
-      { target: null, stages: {} },
+      null,
+      { stages: {} },
       dupCatalog,
       parseStageUrl("?canvas=1&stage=a"),
       { list: vi.fn(), check: vi.fn() },
@@ -541,7 +555,8 @@ describe("canvas runtime", () => {
     expect((await apiDup.mount()).errors.length).toBeGreaterThan(0);
 
     const apiMissingStage = await runCanvasMode(
-      { target: document.createElement("div"), stages: {} },
+      document.createElement("div"),
+      { stages: {} },
       normalizeStageEntries({}),
       parseStageUrl("?canvas=1&stage=ghost"),
       { list: vi.fn(), check: vi.fn() },
@@ -550,7 +565,8 @@ describe("canvas runtime", () => {
     expect((await apiMissingStage.status()).errors[0].message).toContain('Stage "ghost" not found');
 
     const apiEmpty = await runCanvasMode(
-      { target: document.createElement("div"), stages: {} },
+      document.createElement("div"),
+      { stages: {} },
       normalizeStageEntries({}),
       parseStageUrl("?canvas=1"),
       { list: vi.fn(), check: vi.fn() },
@@ -560,7 +576,8 @@ describe("canvas runtime", () => {
     expect((await apiEmpty.set(null)).errors.length).toBeGreaterThan(0);
 
     const apiBadScene = await runCanvasMode(
-      { target: document.createElement("div"), stages: { "./a.stage.ts": async () => ({ default: validStage }) } },
+      document.createElement("div"),
+      { stages: { "./a.stage.ts": async () => ({ default: validStage }) } },
       normalizeStageEntries({ "./a.stage.ts": async () => ({ default: validStage }) }),
       parseStageUrl("?canvas=1&stage=a&scene=Nope"),
       { list: vi.fn(), check: vi.fn() },
@@ -569,7 +586,8 @@ describe("canvas runtime", () => {
     expect((await apiBadScene.status()).errors[0].message).toContain('Scene "Nope" not found');
 
     const apiBadDef = await runCanvasMode(
-      { target: document.createElement("div"), stages: { "./a.stage.ts": async () => ({ default: {} }) } },
+      document.createElement("div"),
+      { stages: { "./a.stage.ts": async () => ({ default: {} }) } },
       normalizeStageEntries({ "./a.stage.ts": async () => ({ default: {} }) }),
       parseStageUrl("?canvas=1&stage=a"),
       { list: vi.fn(), check: vi.fn() },
@@ -578,8 +596,8 @@ describe("canvas runtime", () => {
     expect((await apiBadDef.status()).errors[0].message).toContain("defineStage()");
 
     const apiLoaderThrow = await runCanvasMode(
+      document.createElement("div"),
       {
-        target: document.createElement("div"),
         stages: {
           "./a.stage.ts": async () => {
             throw new Error("network");
@@ -614,7 +632,8 @@ describe("canvas runtime", () => {
     const winMountErr = createTestWindow("?canvas=1&stage=bad");
     const targetMountErr = winMountErr.document.createElement("div");
     const apiMountErr = await runCanvasMode(
-      { target: targetMountErr, stages: { "./bad.stage.ts": async () => ({ default: badStage }) } },
+      targetMountErr,
+      { stages: { "./bad.stage.ts": async () => ({ default: badStage }) } },
       normalizeStageEntries({ "./bad.stage.ts": async () => ({ default: badStage }) }),
       parseStageUrl("?canvas=1&stage=bad"),
       { list: vi.fn(), check: vi.fn() },
@@ -644,8 +663,8 @@ describe("canvas runtime", () => {
 
     const winDisposeErr = createTestWindow("?canvas=1&stage=bad2");
     const apiDisposeErr = await runCanvasMode(
+      winDisposeErr.document.createElement("div"),
       {
-        target: winDisposeErr.document.createElement("div"),
         stages: { "./bad2.stage.ts": async () => ({ default: badDisposeStage }) },
       },
       normalizeStageEntries({ "./bad2.stage.ts": async () => ({ default: badDisposeStage }) }),
@@ -669,8 +688,8 @@ describe("canvas runtime", () => {
     );
     const winHandshakeErr = createTestWindow("?canvas=1&embedded=1&frame=rej-1&stage=ok", parentReject);
     const apiHandshakeErr = await runCanvasMode(
+      winHandshakeErr.document.createElement("div"),
       {
-        target: winHandshakeErr.document.createElement("div"),
         stages: { "./ok.stage.ts": async () => ({ default: validStage }) },
       },
       normalizeStageEntries({ "./ok.stage.ts": async () => ({ default: validStage }) }),
@@ -697,8 +716,8 @@ describe("canvas runtime", () => {
     );
     const winDefer = createTestWindow("?canvas=1&embedded=1&frame=defer-1&stage=ok", parentDefer);
     await runCanvasMode(
+      winDefer.document.createElement("div"),
       {
-        target: winDefer.document.createElement("div"),
         stages: { "./ok.stage.ts": async () => ({ default: validStage }) },
         toolbar: { start: [themeTool()] },
       },

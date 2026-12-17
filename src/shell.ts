@@ -2,16 +2,16 @@ import { mount } from "@embra/dom";
 import { createShellStore } from "./shell/shell.store";
 import { Shell } from "./shell/shell.view";
 import { SHELL_STYLES } from "./shell/styles";
-import type { CreateStageOptions, StageGlobalApi } from "./types";
+import type { StageAppConfig, StageGlobalApi } from "./types";
 import type { NormalizedStageCatalog, ParsedStageUrl } from "./url";
 
 export function runShellMode(
-  options: CreateStageOptions,
+  target: HTMLElement | null,
+  config: StageAppConfig,
   catalog: NormalizedStageCatalog,
   parsed: ParsedStageUrl,
   currentWindow: Window,
 ): StageGlobalApi & { dispose(): void } {
-  const target = options.target;
   const doc = currentWindow.document;
 
   if (catalog.duplicates.length > 0) {
@@ -31,7 +31,7 @@ export function runShellMode(
     throw new Error(msg);
   }
 
-  const store = createShellStore(options, catalog, parsed, currentWindow);
+  const store = createShellStore(config, catalog, parsed, currentWindow);
   currentWindow.__EMBRA_STAGE__ = store.api;
 
   if (target) {

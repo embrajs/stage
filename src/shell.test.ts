@@ -4,10 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CanvasHostHandle } from "./bridge";
 import { ctrl } from "./controls";
 import { defineTool } from "./globals";
-import { createStage } from "./index";
+import { createStageApp } from "./index";
 import { runShellMode } from "./shell";
 import { backgroundTool, dirTool, themeTool, viewportTool } from "./tools/index";
-import type { CreateStageOptions, StageStatus } from "./types";
+import type { StageAppConfig, StageGlobalApi, StageStatus } from "./types";
 import { normalizeStageEntries, parseStageUrl } from "./url";
 
 const BRIDGE_SYMBOL = Symbol.for("@embra/stage/bridge");
@@ -79,15 +79,14 @@ function getBridgeMap(win: Window) {
   return (win as unknown as Record<symbol, Map<string, Record<string, (...args: any[]) => any>>>)[BRIDGE_SYMBOL];
 }
 
-describe("shell UI & createStage", () => {
+describe("shell UI & createStageApp", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   it("throws and renders fatal error on duplicate normalized stage IDs", () => {
     const { win, target } = createShellWindow();
-    const options: CreateStageOptions = {
-      target,
+    const config: StageAppConfig = {
       root: "stages",
       timeoutMs: 10,
       stages: {
@@ -95,13 +94,11 @@ describe("shell UI & createStage", () => {
         "./stages/button.stage.tsx": async () => ({ default: {} }),
       },
     };
-    const catalog = normalizeStageEntries(options.stages, options.root);
+    const catalog = normalizeStageEntries(config.stages, config.root);
 
-    expect(() => runShellMode(options, catalog, parseStageUrl(""), win)).toThrow('Duplicate stage ID "button"');
+    expect(() => runShellMode(target, config, catalog, parseStageUrl(""), win)).toThrow('Duplicate stage ID "button"');
     expect(target.shadowRoot?.querySelector(".fatal-error")?.textContent).toContain("button.stage.ts");
-    expect(() => runShellMode({ ...options, target: null }, catalog, parseStageUrl(""), win)).toThrow(
-      'Duplicate stage ID "button"',
-    );
+    expect(() => runShellMode(null, config, catalog, parseStageUrl(""), win)).toThrow('Duplicate stage ID "button"');
   });
 
   it("mounts ShadowRoot UI, reconciles controls & globals, handles toolbar slots, sidebar footer, resize, diagnostics, and Copy for Agent", async () => {
@@ -137,8 +134,7 @@ describe("shell UI & createStage", () => {
     const emptyTool = defineTool({ id: "empty", render: () => null });
 
     const loadThemeCss = vi.fn(async () => {});
-    const options: CreateStageOptions = {
-      target,
+    const config: StageAppConfig = {
       root: "stages",
       timeoutMs: 10,
       stages: {
@@ -167,7 +163,9 @@ describe("shell UI & createStage", () => {
       },
     };
 
-    const api = (await createStage(options, win)) as Awaited<ReturnType<typeof createStage>> & { dispose(): void };
+    const app = createStageApp(config);
+    expect(app.config).toBe(config);
+    const api = (await app.mount(target, win)) as StageGlobalApi & { dispose(): void };
     const shadow = target.shadowRoot;
     if (!shadow) throw new Error("Expected shadowRoot");
     expect(shadow.querySelector("style")?.textContent).toContain(":host");
@@ -675,15 +673,11 @@ describe("shell UI & createStage", () => {
         return null;
       },
     });
-    const prefApi = (await createStage(
-      {
-        target: prefWin.target,
-        viewport: { width: 640, height: 480 },
-        stages: { "./a.stage.ts": async () => ({ default: {} }) },
-        toolbar: { start: [resettableTheme] },
-      },
-      prefWin.win,
-    )) as Awaited<ReturnType<typeof createStage>> & { dispose(): void };
+    const prefApi = (await createStageApp({
+      viewport: { width: 640, height: 480 },
+      stages: { "./a.stage.ts": async () => ({ default: {} }) },
+      toolbar: { start: [resettableTheme] },
+    }).mount(prefWin.target, prefWin.win)) as StageGlobalApi & { dispose(): void };
     expect(prefWin.target.shadowRoot?.querySelector(".shell")?.getAttribute("data-shell-theme")).toBe("dark");
     const prefIframe = prefWin.target.shadowRoot?.querySelector("iframe") as HTMLIFrameElement | null;
     expect(prefIframe?.style.width).toBe("640px");
@@ -696,9 +690,10 @@ describe("shell UI & createStage", () => {
       "@embra/stage:prefs": JSON.stringify({ shellThemeMode: "neon" }),
     });
     const badEnumWin = createShellWindow("", { storage: badEnumStorage });
-    const badEnumApi = (await createStage({ target: badEnumWin.target, stages: {} }, badEnumWin.win)) as Awaited<
-      ReturnType<typeof createStage>
-    > & { dispose(): void };
+    const badEnumApi = (await createStageApp({ stages: {} }).mount(
+      badEnumWin.target,
+      badEnumWin.win,
+    )) as StageGlobalApi & { dispose(): void };
     expect(badEnumWin.target.shadowRoot?.querySelector(".shell")?.getAttribute("data-shell-theme")).toBe("light");
     badEnumApi.dispose();
 
@@ -711,9 +706,9 @@ describe("shell UI & createStage", () => {
       },
     } as unknown as Storage;
     const throwWin = createShellWindow("", { storage: throwingStorage });
-    const throwApi = (await createStage({ target: throwWin.target, stages: {} }, throwWin.win)) as Awaited<
-      ReturnType<typeof createStage>
-    > & { dispose(): void };
+    const throwApi = (await createStageApp({ stages: {} }).mount(throwWin.target, throwWin.win)) as StageGlobalApi & {
+      dispose(): void;
+    };
     const darkBtn = throwWin.target.shadowRoot?.querySelector(
       'button[aria-label="Dark theme"]',
     ) as HTMLButtonElement | null;
@@ -753,18 +748,38 @@ describe("shell UI & createStage", () => {
     ];
     for (const c of brandCases) {
       const bWin = createShellWindow();
-      const bApi = (await createStage({ target: bWin.target, brand: c.brand, stages: {} }, bWin.win)) as Awaited<
-        ReturnType<typeof createStage>
-      > & { dispose(): void };
+      const bApi = (await createStageApp({ brand: c.brand, stages: {} }).mount(
+        bWin.target,
+        bWin.win,
+      )) as StageGlobalApi & { dispose(): void };
       if (!bWin.target.shadowRoot) throw new Error("Expected shadowRoot");
       c.assert(bWin.target.shadowRoot);
       bApi.dispose();
     }
 
+    // CSS selector target (matched + missing) & default omitted target
+    const selectorWin = createShellWindow();
+    selectorWin.target.id = "stage-host";
+    const selectorApi = (await createStageApp({ stages: {} }).mount(
+      "#stage-host",
+      selectorWin.win,
+    )) as StageGlobalApi & {
+      dispose(): void;
+    };
+    expect(selectorWin.target.shadowRoot?.querySelector(".shell")).not.toBeNull();
+    selectorApi.dispose();
+
+    const missingSelectorApi = (await createStageApp({ stages: {} }).mount(
+      "#missing",
+      selectorWin.win,
+    )) as StageGlobalApi & { dispose(): void };
+    expect((await missingSelectorApi.status()).stage).toBeNull();
+    missingSelectorApi.dispose();
+
     // 3. Empty catalog & no clipboard & no matchMedia
     const { win, target } = createShellWindow();
     (win as unknown as { matchMedia?: unknown }).matchMedia = undefined;
-    const api = (await createStage({ target, stages: {} }, win)) as Awaited<ReturnType<typeof createStage>> & {
+    const api = (await createStageApp({ stages: {} }).mount(target, win)) as StageGlobalApi & {
       dispose(): void;
     };
     const shadow = target.shadowRoot;
@@ -780,31 +795,32 @@ describe("shell UI & createStage", () => {
 
     const winNoClip = createShellWindow();
     (winNoClip.win as unknown as { navigator: unknown }).navigator = {};
-    const noClipApi = (await createStage({ target: winNoClip.target, stages: {} }, winNoClip.win)) as Awaited<
-      ReturnType<typeof createStage>
-    > & { dispose(): void };
+    const noClipApi = (await createStageApp({ stages: {} }).mount(
+      winNoClip.target,
+      winNoClip.win,
+    )) as StageGlobalApi & { dispose(): void };
     const copyBtn2 = winNoClip.target.shadowRoot?.querySelector(
       'button[aria-label="Copy for Agent"]',
     ) as HTMLButtonElement | null;
     copyBtn2?.click();
     noClipApi.dispose();
 
-    // 4. Check mode via createStage (with and without filter/globals)
+    // 4. Check mode via createStageApp (with and without filter/globals)
     const checkWin = createShellWindow("?check=1&g.theme=dark");
-    const checkApi = await createStage(
-      { target: checkWin.target, stages: {}, toolbar: { start: [themeTool()] } },
+    const checkApi = await createStageApp({ stages: {}, toolbar: { start: [themeTool()] } }).mount(
+      checkWin.target,
       checkWin.win,
     );
     expect(checkWin.doc.getElementById("stage-report")?.getAttribute("data-stage-check")).toBe("done");
     expect((await checkApi.list()).stages).toEqual([]);
 
     const checkWin2 = createShellWindow("?check=1&filter=Missing");
-    await createStage({ target: checkWin2.target, stages: {} }, checkWin2.win);
+    await createStageApp({ stages: {} }).mount(checkWin2.target, checkWin2.win);
 
-    // 5. Canvas mode via createStage
+    // 5. Canvas mode via createStageApp
     const canvasWin = createShellWindow("?canvas=1&g.theme=dark");
-    const canvasApi = await createStage(
-      { target: canvasWin.target, stages: {}, toolbar: { start: [themeTool()] } },
+    const canvasApi = await createStageApp({ stages: {}, toolbar: { start: [themeTool()] } }).mount(
+      canvasWin.target,
       canvasWin.win,
     );
     expect((await canvasApi.status()).errors[0].message).toContain("No stages available");
@@ -812,45 +828,40 @@ describe("shell UI & createStage", () => {
     expect((await canvasApi.check({ filter: "None" })).matched).toBe(0);
 
     const canvasWin2 = createShellWindow("?canvas=1");
-    const canvasApi2 = await createStage({ target: canvasWin2.target, stages: {} }, canvasWin2.win);
+    const canvasApi2 = await createStageApp({ stages: {} }).mount(canvasWin2.target, canvasWin2.win);
     expect((await canvasApi2.list()).stages).toEqual([]);
 
-    // Default currentWindow = window fallback via createStage (and reuse existing shadowRoot)
+    // Default currentWindow = window fallback via mount() (and reuse existing shadowRoot)
     const defaultTarget = document.createElement("div");
-    const defaultApi = (await createStage({ target: defaultTarget, stages: {} })) as Awaited<
-      ReturnType<typeof createStage>
-    > & { dispose(): void };
+    const defaultApp = createStageApp({ stages: {} });
+    const defaultApi = (await defaultApp.mount(defaultTarget)) as StageGlobalApi & { dispose(): void };
     defaultApi.dispose();
-    const defaultApi2 = (await createStage({ target: defaultTarget, stages: {} })) as Awaited<
-      ReturnType<typeof createStage>
-    > & { dispose(): void };
+    const defaultApi2 = (await defaultApp.mount(defaultTarget)) as StageGlobalApi & { dispose(): void };
     defaultApi2.dispose();
-    const headlessApi = (await createStage({ target: null, stages: {} }, createShellWindow().win)) as Awaited<
-      ReturnType<typeof createStage>
-    > & { dispose(): void };
+    const headlessDefaultApi = (await defaultApp.mount()) as StageGlobalApi & { dispose(): void };
+    headlessDefaultApi.dispose();
+    const headlessApi = (await defaultApp.mount(null, createShellWindow().win)) as StageGlobalApi & {
+      dispose(): void;
+    };
     headlessApi.dispose();
   });
 
   it("supports static manifest, background discovery merge, nested title folders, and dispose cancellation", async () => {
     const full = createShellWindow();
-    const fullApi = (await createStage(
-      {
-        target: full.target,
-        root: "stages",
-        timeoutMs: 20,
-        stages: {
-          "./stages/primitives/sash.stage.ts": async () => ({ default: {} }),
-          "./stages/primitives/grid.stage.ts": async () => ({ default: {} }),
-          "./stages/atoms/icon.stage.ts": async () => ({ default: {} }),
-        },
-        manifest: {
-          "primitives/sash": { title: "Primitives/Sash", scenes: ["Overview"] },
-          "primitives/grid": { title: "Primitives/Grid", scenes: ["Overview"] },
-          "atoms/icon": { title: "Design/Atoms/Icon", scenes: ["Overview"] },
-        },
+    const fullApi = (await createStageApp({
+      root: "stages",
+      timeoutMs: 20,
+      stages: {
+        "./stages/primitives/sash.stage.ts": async () => ({ default: {} }),
+        "./stages/primitives/grid.stage.ts": async () => ({ default: {} }),
+        "./stages/atoms/icon.stage.ts": async () => ({ default: {} }),
       },
-      full.win,
-    )) as Awaited<ReturnType<typeof createStage>> & { dispose(): void };
+      manifest: {
+        "primitives/sash": { title: "Primitives/Sash", scenes: ["Overview"] },
+        "primitives/grid": { title: "Primitives/Grid", scenes: ["Overview"] },
+        "atoms/icon": { title: "Design/Atoms/Icon", scenes: ["Overview"] },
+      },
+    }).mount(full.target, full.win)) as StageGlobalApi & { dispose(): void };
 
     const fullShadow = full.target.shadowRoot;
     if (!fullShadow) throw new Error("Expected full shadowRoot");
@@ -862,23 +873,19 @@ describe("shell UI & createStage", () => {
     fullApi.dispose();
 
     const bg = createShellWindow();
-    const bgApi = (await createStage(
-      {
-        target: bg.target,
-        root: "stages",
-        timeoutMs: 50,
-        stages: {
-          "./stages/button.stage.ts": async () => ({ default: {} }),
-          "./stages/primitives/alpha.stage.ts": async () => ({ default: {} }),
-          "./stages/primitives/sash.stage.ts": async () => ({ default: {} }),
-        },
-        manifest: {
-          button: { title: "Components/Button" },
-          "primitives/alpha": { scenes: ["Overview"] },
-        },
+    const bgApi = (await createStageApp({
+      root: "stages",
+      timeoutMs: 50,
+      stages: {
+        "./stages/button.stage.ts": async () => ({ default: {} }),
+        "./stages/primitives/alpha.stage.ts": async () => ({ default: {} }),
+        "./stages/primitives/sash.stage.ts": async () => ({ default: {} }),
       },
-      bg.win,
-    )) as Awaited<ReturnType<typeof createStage>> & { dispose(): void };
+      manifest: {
+        button: { title: "Components/Button" },
+        "primitives/alpha": { scenes: ["Overview"] },
+      },
+    }).mount(bg.target, bg.win)) as StageGlobalApi & { dispose(): void };
 
     const bgShadow = bg.target.shadowRoot;
     if (!bgShadow) throw new Error("Expected bg shadowRoot");
@@ -953,17 +960,13 @@ describe("shell UI & createStage", () => {
     bgApi.dispose();
 
     const cancelled = createShellWindow();
-    const cancelledApi = (await createStage(
-      {
-        target: cancelled.target,
-        root: "stages",
-        timeoutMs: 20,
-        stages: {
-          "./stages/button.stage.ts": async () => ({ default: {} }),
-        },
+    const cancelledApi = (await createStageApp({
+      root: "stages",
+      timeoutMs: 20,
+      stages: {
+        "./stages/button.stage.ts": async () => ({ default: {} }),
       },
-      cancelled.win,
-    )) as Awaited<ReturnType<typeof createStage>> & { dispose(): void };
+    }).mount(cancelled.target, cancelled.win)) as StageGlobalApi & { dispose(): void };
     const cancelledRunner = cancelled.doc.querySelector('iframe[data-stage-runner="true"]') as HTMLIFrameElement;
     const cancelledFrameId = new URL(cancelledRunner.getAttribute("src") ?? "").searchParams.get("frame") ?? "";
     cancelledApi.dispose();

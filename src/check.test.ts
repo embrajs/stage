@@ -3,7 +3,7 @@ import type { CanvasHostHandle } from "./bridge";
 import { discoverStages, runCheck, runCheckMode } from "./check";
 import { ctrl } from "./controls";
 import { themeTool } from "./tools/index";
-import type { CreateStageOptions, StageStatus } from "./types";
+import type { StageAppConfig, StageStatus } from "./types";
 import { parseStageUrl } from "./url";
 
 const BRIDGE_SYMBOL = Symbol.for("@embra/stage/bridge");
@@ -190,8 +190,7 @@ describe("check runner & discovery", () => {
     });
 
     const dummyLoader = async () => ({ default: {} });
-    const options: CreateStageOptions = {
-      target: hostWin.document.body,
+    const options: StageAppConfig = {
       root: "stages",
       timeoutMs: 30,
       viewport: { width: 900, height: 640 },
@@ -267,8 +266,7 @@ describe("check runner & discovery", () => {
       }
     });
 
-    const options: CreateStageOptions = {
-      target: null,
+    const options: StageAppConfig = {
       stages: { "./s1.stage.ts": async () => ({ default: {} }) },
     };
 
@@ -276,7 +274,7 @@ describe("check runner & discovery", () => {
     existing.id = "stage-report";
     hostWin.document.body.appendChild(existing);
 
-    const api = await runCheckMode(options, {}, hostWin);
+    const api = await runCheckMode(null, options, {}, hostWin);
     const reportEl = hostWin.document.getElementById("stage-report");
     expect(reportEl?.getAttribute("data-stage-check")).toBe("done");
     const parsedReport = JSON.parse(reportEl?.textContent || "{}");
