@@ -1,3 +1,9 @@
+/**
+ * Full usage guide and AI agent reference: `node_modules/@embra/stage/llms.txt`.
+ *
+ * @packageDocumentation
+ */
+
 export {
   type BackgroundItem,
   type BackgroundPresetId,

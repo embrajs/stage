@@ -63,14 +63,23 @@ for (const [extension, isDev] of [
   Object.assign(mangleCache, result.mangleCache);
 }
 
+const entryHeader = (await readFile(entryPoints.index, "utf8")).match(/^\/\*\*[\s\S]*?\*\//)?.[0];
+assert(entryHeader, "Package guide comment missing from src/index.ts");
+
 await buildDts({
   entryPoints,
   outdir,
   exclude: [packageName],
   outputOptions: {
     entryFileNames: "[name].d.mts",
+    banner: `${entryHeader}\n\n`,
   },
 });
+
+for (const name of ["index", "tools", "react"] as const) {
+  const dtsBundle = await readFile(join(outdir, `${name}.d.mts`), "utf8");
+  assert(dtsBundle.includes("llms.txt"), `Package guide missing from ${name}.d.mts`);
+}
 
 const prodBundle = await readFile(join(outdir, "index.mjs"), "utf8");
 const devBundle = await readFile(join(outdir, "index.dev.mjs"), "utf8");
@@ -78,6 +87,9 @@ const toolsProdBundle = await readFile(join(outdir, "tools.mjs"), "utf8");
 const toolsDevBundle = await readFile(join(outdir, "tools.dev.mjs"), "utf8");
 const reactProdBundle = await readFile(join(outdir, "react.mjs"), "utf8");
 const reactDevBundle = await readFile(join(outdir, "react.dev.mjs"), "utf8");
+assert(!prodBundle.includes("llms.txt"), "Package guide leaked into index.mjs");
+assert(!toolsProdBundle.includes("llms.txt"), "Package guide leaked into tools.mjs");
+assert(!reactProdBundle.includes("llms.txt"), "Package guide leaked into react.mjs");
 assert(!/process\.env|__DEV__/.test(prodBundle), "Dev token leaked into index.mjs");
 assert(!/process\.env|__DEV__/.test(devBundle), "Unresolved env token leaked into index.dev.mjs");
 assert(!/process\.env|__DEV__/.test(toolsProdBundle), "Dev token leaked into tools.mjs");
