@@ -18,6 +18,10 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("./src/react/index.ts", import.meta.url)),
       },
       {
+        find: "@embra/stage/vite",
+        replacement: fileURLToPath(new URL("./src/vite/index.ts", import.meta.url)),
+      },
+      {
         find: "@embra/stage",
         replacement: fileURLToPath(new URL("./src/index.ts", import.meta.url)),
       },

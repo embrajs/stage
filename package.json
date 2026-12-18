@@ -22,6 +22,11 @@
       "types": "./dist/react.d.mts",
       "development": "./dist/react.dev.mjs",
       "default": "./dist/react.mjs"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.mts",
+      "development": "./dist/vite.dev.mjs",
+      "default": "./dist/vite.mjs"
     }
   },
   "sideEffects": false,
@@ -92,7 +97,8 @@
     "@types/react": ">=18.0.0",
     "@types/react-dom": ">=18.0.0",
     "react": ">=18.0.0",
-    "react-dom": ">=18.0.0"
+    "react-dom": ">=18.0.0",
+    "vite": ">=8.0.0"
   },
   "peerDependenciesMeta": {
     "@types/react": {
@@ -105,6 +111,9 @@
       "optional": true
     },
     "react-dom": {
+      "optional": true
+    },
+    "vite": {
       "optional": true
     }
   }

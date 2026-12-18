@@ -1,3 +1,4 @@
+import { scopeOne, timeout } from "@embra/disposable";
 import { trackPointerDrag, type View, view, when } from "@embra/dom";
 import { derived, writable } from "@embra/reactivity";
 import type { NormalizedStageEntry } from "../url";
@@ -18,6 +19,7 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
     const filterQuery$ = s.use(writable<string>(""));
     const dragging$ = s.use(writable<boolean>(false));
     const copied$ = s.use(writable<boolean>(false));
+    const copyTimer = s.use(scopeOne());
 
     const iframe = s.h("iframe", {
       className: "canvas-frame",
@@ -92,7 +94,7 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
           onCopy: () => {
             store.copyForAgent();
             copied$.set(true);
-            setTimeout(() => copied$.set(false), 1200);
+            copyTimer.use(timeout(() => copied$.set(false), 1200));
           },
           onOpenInspector: store.openInspector,
           onToggleInspector: store.toggleInspector,

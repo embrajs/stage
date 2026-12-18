@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { stageIconsVitePlugin } from "../scripts/stage-icons.ts";
+import { stagePlugin } from "../src/vite/index.ts";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const embraRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -8,7 +9,7 @@ const dedupe = ["@embra/disposable", "@embra/dom", "@embra/reactivity"];
 
 export default defineConfig(({ command }) => ({
   base: "./",
-  plugins: [stageIconsVitePlugin(repoRoot)],
+  plugins: [stageIconsVitePlugin(repoRoot), stagePlugin()],
   server: {
     fs: {
       allow: [repoRoot, embraRoot],

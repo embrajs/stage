@@ -5,6 +5,7 @@ import type { CanvasHostHandle } from "./bridge";
 import { ctrl } from "./controls";
 import { defineTool } from "./globals";
 import { createStageApp } from "./index";
+import { STAGE_MANIFEST_EVENT, STAGE_MANIFEST_SYMBOL, type StageManifestMap } from "./manifest";
 import { runShellMode } from "./shell";
 import { backgroundTool, dirTool, themeTool, viewportTool } from "./tools/index";
 import type { StageAppConfig, StageGlobalApi, StageStatus } from "./types";
@@ -48,7 +49,11 @@ function createMockMatchMedia(initialMatches = false) {
 
 function createShellWindow(
   search = "",
-  opts?: { storage?: ReturnType<typeof createMockStorage> | Storage; prefersDark?: boolean },
+  opts?: {
+    storage?: ReturnType<typeof createMockStorage> | Storage;
+    prefersDark?: boolean;
+    manifest?: StageManifestMap;
+  },
 ) {
   const doc = document.implementation.createHTMLDocument("shell-test");
   const target = doc.createElement("div");
@@ -57,6 +62,7 @@ function createShellWindow(
   const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
   const storage = opts?.storage ?? createMockStorage();
   const media = createMockMatchMedia(opts?.prefersDark ?? false);
+  const listeners = new Map<string, Set<EventListener>>();
 
   const win = {
     document: doc,
@@ -68,9 +74,28 @@ function createShellWindow(
     console: { error: vi.fn() },
     innerWidth: 800,
     innerHeight: 600,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
+    addEventListener: vi.fn((type: string, fn: EventListener) => {
+      let set = listeners.get(type);
+      if (!set) {
+        set = new Set();
+        listeners.set(type, set);
+      }
+      set.add(fn);
+    }),
+    removeEventListener: vi.fn((type: string, fn: EventListener) => {
+      listeners.get(type)?.delete(fn);
+    }),
+    dispatchEvent(event: Event) {
+      for (const fn of listeners.get(event.type) ?? []) {
+        fn(event);
+      }
+      return true;
+    },
   } as unknown as Window;
+
+  if (opts?.manifest) {
+    (win as unknown as Record<symbol, StageManifestMap>)[STAGE_MANIFEST_SYMBOL] = opts.manifest;
+  }
 
   return { win, doc, target, replaceState, writeText, storage, mql: media.mql };
 }
@@ -104,6 +129,12 @@ describe("shell UI & createStageApp", () => {
   it("mounts ShadowRoot UI, reconciles controls & globals, handles toolbar slots, sidebar footer, resize, diagnostics, and Copy for Agent", async () => {
     const { win, target, replaceState, writeText, mql } = createShellWindow(
       "?stage=button&scene=Playground&g.theme=dark&g.bg=grid&w=375&h=667&c.label=FromUrl&c.stale=bad",
+      {
+        manifest: {
+          "primitives/sash": { title: "Primitives/Sash", scenes: ["Overview"] },
+          "primitives/grid": { title: "Primitives/Grid", scenes: [] },
+        },
+      },
     );
 
     const schema = {
@@ -562,13 +593,13 @@ describe("shell UI & createStageApp", () => {
     expect(shadow.querySelectorAll(".search-result-btn")).toHaveLength(1);
     expect(shadow.querySelector(".search-result-btn")?.getAttribute("data-active")).toBe("true");
 
-    // Prefix match on stage & undiscoverd root stage fallback path
+    // Prefix match on stage shows folder breadcrumb
     filterInput.value = "sash";
     filterInput.dispatchEvent(new Event("input"));
     flush();
     const sashResult = shadow.querySelector(".search-result-btn") as HTMLButtonElement;
     expect(sashResult.getAttribute("data-active")).toBe("false");
-    expect(sashResult.querySelector(".search-result-path")?.textContent).toBe("primitives");
+    expect(sashResult.querySelector(".search-result-path")?.textContent).toBe("Primitives");
 
     // Multiple matches across stages & scenes (prefix ranks ahead of substring)
     filterInput.value = "a";
@@ -629,14 +660,20 @@ describe("shell UI & createStageApp", () => {
       (b) => b.textContent === "Button",
     ) as HTMLButtonElement;
     const sashBtn = Array.from(shadow.querySelectorAll(".tree-stage-btn")).find((b) =>
-      b.textContent?.includes("sash"),
+      b.textContent?.includes("Sash"),
     ) as HTMLButtonElement;
     expect(buttonStageBtn.getAttribute("data-open")).toBe("true");
 
     sashBtn.click();
     flush();
     expect(buttonStageBtn.getAttribute("data-open")).toBe("true");
-    expect(shadow.querySelectorAll(".tree-scene-btn")).toHaveLength(2);
+    expect(shadow.querySelectorAll(".tree-scene-btn")).toHaveLength(3);
+
+    const gridBtn = Array.from(shadow.querySelectorAll(".tree-stage-btn")).find((b) =>
+      b.textContent?.includes("Grid"),
+    ) as HTMLButtonElement;
+    gridBtn.click();
+    flush();
 
     buttonStageBtn.click();
     flush();
@@ -919,8 +956,18 @@ describe("shell UI & createStageApp", () => {
     headlessApi.dispose();
   });
 
-  it("supports static manifest, background discovery merge, nested title folders, and dispose cancellation", async () => {
-    const full = createShellWindow();
+  it("supports injected manifest, live HMR updates, data-only sidebar, selective discovery, and dispose cancellation", async () => {
+    const full = createShellWindow("", {
+      manifest: {
+        "primitives/sash": {
+          title: "Primitives/Sash",
+          description: "Draggable hairline resize divider.",
+          scenes: ["Overview"],
+        },
+        "primitives/grid": { title: "Primitives/Grid", scenes: ["Overview"] },
+        "atoms/icon": { title: "Design/Atoms/Icon", scenes: ["Overview"] },
+      },
+    });
     const fullApi = (await createStageApp({
       root: "stages",
       timeoutMs: 20,
@@ -928,15 +975,6 @@ describe("shell UI & createStageApp", () => {
         "./stages/primitives/sash.stage.ts": async () => ({ default: {} }),
         "./stages/primitives/grid.stage.ts": async () => ({ default: {} }),
         "./stages/atoms/icon.stage.ts": async () => ({ default: {} }),
-      },
-      manifest: {
-        "primitives/sash": {
-          title: "Primitives/Sash",
-          description: "Draggable hairline resize divider.",
-          scenes: ["Overview"],
-        },
-        "primitives/grid": { title: "Primitives/Grid", description: "   ", scenes: ["Overview"] },
-        "atoms/icon": { title: "Design/Atoms/Icon", scenes: ["Overview"] },
       },
     }).mount(full.target, full.win)) as StageGlobalApi & { dispose(): void };
 
@@ -947,7 +985,7 @@ describe("shell UI & createStageApp", () => {
     const stageLabels = Array.from(fullShadow.querySelectorAll(".tree-stage-btn")).map((b) => b.textContent);
     expect(stageLabels).toEqual(["Icon", "Grid", "Sash"]);
     expect(full.doc.querySelectorAll('iframe[data-stage-runner="true"]')).toHaveLength(0);
-    // Only stages with a non-empty description render the info tooltip button
+    // Only stages with a description render the info tooltip button
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -969,15 +1007,16 @@ describe("shell UI & createStageApp", () => {
     vi.unstubAllGlobals();
     expect(full.target.getAttribute("data-shell-theme")).toBeNull();
 
-    // Root-level stage search falls back to stage ID as path, and description-only manifest entry is accepted
-    const rootOnly = createShellWindow();
+    // Root-level stage search omits redundant path subtitle when there is no folder
+    const rootOnly = createShellWindow("", {
+      manifest: { solo: { title: "Solo", description: "Standalone description", scenes: ["Overview"] } },
+    });
     const rootOnlyApi = (await createStageApp({
       root: "stages",
       stages: { "./stages/solo.stage.ts": async () => ({ default: {} }) },
-      manifest: { solo: { description: "Standalone description" } },
     }).mount(rootOnly.target, rootOnly.win)) as StageGlobalApi & { dispose(): void };
     expect(rootOnly.target.shadowRoot?.querySelector(".tree-stage-info")?.getAttribute("aria-label")).toBe(
-      "solo description",
+      "Solo description",
     );
     const rootSearchInput = rootOnly.target.shadowRoot?.querySelector(
       'input[aria-label="Filter stages"]',
@@ -985,26 +1024,39 @@ describe("shell UI & createStageApp", () => {
     rootSearchInput.value = "solo";
     rootSearchInput.dispatchEvent(new Event("input"));
     flush();
-    expect(rootOnly.target.shadowRoot?.querySelector(".search-result-path")?.textContent).toBe("solo");
+    expect(rootOnly.target.shadowRoot?.querySelector(".search-result-label")?.textContent).toBe("Solo");
+    expect(rootOnly.target.shadowRoot?.querySelector(".search-result-path")).toBeNull();
     rootOnlyApi.dispose();
 
-    const bg = createShellWindow();
+    // Data-only sidebar & selective discovery: only missing stages run discovery (no raw filenames shown beforehand)
+    const bg = createShellWindow("", {
+      manifest: {
+        "primitives/static": { title: "Primitives/Static", scenes: ["Overview"] },
+      },
+    });
     const bgApi = (await createStageApp({
       root: "stages",
       timeoutMs: 50,
       stages: {
         "./stages/button.stage.ts": async () => ({ default: {} }),
+        "./stages/primitives/static.stage.ts": async () => ({ default: {} }),
         "./stages/primitives/alpha.stage.ts": async () => ({ default: {} }),
         "./stages/primitives/sash.stage.ts": async () => ({ default: {} }),
-      },
-      manifest: {
-        button: { title: "Components/Button" },
-        "primitives/alpha": { scenes: ["Overview"] },
       },
     }).mount(bg.target, bg.win)) as StageGlobalApi & { dispose(): void };
 
     const bgShadow = bg.target.shadowRoot;
     if (!bgShadow) throw new Error("Expected bg shadowRoot");
+    // Before discovery finishes, undiscovered stages are not shown as raw filenames (in tree or search)
+    expect(Array.from(bgShadow.querySelectorAll(".tree-stage-btn")).map((b) => b.textContent)).toEqual(["Static"]);
+    const bgSearch = bgShadow.querySelector('input[aria-label="Filter stages"]') as HTMLInputElement;
+    bgSearch.value = "alpha";
+    bgSearch.dispatchEvent(new Event("input"));
+    flush();
+    expect(bgShadow.querySelector(".tree-empty")?.textContent).toBe("No matching stages");
+    bgSearch.value = "";
+    bgSearch.dispatchEvent(new Event("input"));
+    flush();
     expect(bgShadow.querySelector(".scene-notes")).toBeNull();
     const mainIframe = bgShadow.querySelector("iframe.canvas-frame") as HTMLIFrameElement;
     const mainFrameId = new URL(mainIframe.getAttribute("src") ?? "").searchParams.get("frame") ?? "";
@@ -1046,16 +1098,19 @@ describe("shell UI & createStageApp", () => {
     flush();
     expect(bgShadow.querySelector(".scene-desc")?.textContent).toBe("Verifies disabled and hover focus rings.");
 
+    // Selective discovery runs for missing stages only (button started before onCanvasReady, then alpha & sash; static is skipped!)
     for (const [id, title, description, sceneDescription] of [
       ["button", "Components/StaleButton", undefined, undefined],
       ["primitives/alpha", "", undefined, undefined],
       ["primitives/sash", "Primitives/Sash", "Resize divider.", "Vertical drag case."],
     ] as const) {
+      let runner!: HTMLIFrameElement;
       await vi.waitFor(() => {
-        const runners = bg.doc.querySelectorAll('iframe[data-stage-runner="true"]');
+        const runners = bg.doc.querySelectorAll<HTMLIFrameElement>('iframe[data-stage-runner="true"]');
         expect(runners.length).toBe(1);
+        expect(new URL(runners[0].getAttribute("src") ?? "").searchParams.get("stage")).toBe(id);
+        runner = runners[0];
       });
-      const runner = bg.doc.querySelector('iframe[data-stage-runner="true"]') as HTMLIFrameElement;
       const runnerFrameId = new URL(runner.getAttribute("src") ?? "").searchParams.get("frame") ?? "";
       getBridgeMap(bg.win)
         .get(runnerFrameId)
@@ -1078,7 +1133,7 @@ describe("shell UI & createStageApp", () => {
 
     await vi.waitFor(() => {
       const labels = Array.from(bgShadow.querySelectorAll(".tree-stage-btn")).map((b) => b.textContent);
-      expect(labels).toEqual(["LiveButton", "alpha", "Sash"]);
+      expect(labels).toEqual(["LiveButton", "alpha", "Sash", "Static"]);
       expect(Array.from(bgShadow.querySelectorAll(".tree-folder > summary")).map((s) => s.textContent)).toEqual([
         "Components",
         "Primitives",
@@ -1086,6 +1141,41 @@ describe("shell UI & createStageApp", () => {
       expect(bgShadow.querySelectorAll(".tree-stage-info")).toHaveLength(2);
     });
     expect(bgShadow.querySelector(".scene-desc-toggle")).toBeNull();
+    // Searching a stage with empty title uses its ID fallback
+    bgSearch.value = "alpha";
+    bgSearch.dispatchEvent(new Event("input"));
+    flush();
+    expect(bgShadow.querySelector(".search-result-label")?.textContent).toBe("alpha");
+    bgSearch.value = "";
+    bgSearch.dispatchEvent(new Event("input"));
+    flush();
+
+    // Live HMR manifest event updates sidebar metadata, preserves live sceneDescriptions, and retains live-only stages
+    bg.win.dispatchEvent(new CustomEvent(STAGE_MANIFEST_EVENT, { detail: undefined }));
+    bg.win.dispatchEvent(
+      new CustomEvent(STAGE_MANIFEST_EVENT, {
+        detail: {
+          "primitives/static": { title: "Primitives/UpdatedStatic", description: "Updated desc", scenes: ["Overview"] },
+          "primitives/sash": { title: "Primitives/Sash", scenes: ["Overview"] },
+        } satisfies StageManifestMap,
+      }),
+    );
+    flush();
+    expect(Array.from(bgShadow.querySelectorAll(".tree-stage-btn")).map((b) => b.textContent)).toEqual([
+      "LiveButton",
+      "Sash",
+      "UpdatedStatic",
+    ]);
+    // Updating a live-loaded stage via manifest preserves its live sceneDescriptions
+    bg.win.dispatchEvent(
+      new CustomEvent(STAGE_MANIFEST_EVENT, {
+        detail: {
+          button: { title: "Components/HotButton", scenes: ["Live", "Secondary", "Plain"] },
+        } satisfies StageManifestMap,
+      }),
+    );
+    flush();
+    expect(bgShadow.querySelector(".scene-desc")?.textContent).toBe("Verifies disabled and hover focus rings.");
     bgApi.dispose();
 
     // Long scene description (> 5 lines) reveals Show more / Show less toggle and resets on scene switch
@@ -1110,11 +1200,12 @@ describe("shell UI & createStageApp", () => {
     });
     const cafSpy = vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
     try {
-      const longWin = createShellWindow();
+      const longWin = createShellWindow("", {
+        manifest: { long: { title: "Long", scenes: ["LongNotes", "ShortNotes"] } },
+      });
       const longApi = (await createStageApp({
         root: "stages",
         stages: { "./stages/long.stage.ts": async () => ({ default: {} }) },
-        manifest: { long: { title: "Long", scenes: ["LongNotes", "ShortNotes"] } },
       }).mount(longWin.target, longWin.win)) as StageGlobalApi & { dispose(): void };
       const longShadow = longWin.target.shadowRoot;
       if (!longShadow) throw new Error("Expected long shadowRoot");
@@ -1189,12 +1280,14 @@ describe("shell UI & createStageApp", () => {
       vi.unstubAllGlobals();
     }
 
+    // Disposing during selective discovery skips remaining entries cleanly
     const cancelled = createShellWindow();
     const cancelledApi = (await createStageApp({
       root: "stages",
       timeoutMs: 20,
       stages: {
         "./stages/button.stage.ts": async () => ({ default: {} }),
+        "./stages/second.stage.ts": async () => ({ default: {} }),
       },
     }).mount(cancelled.target, cancelled.win)) as StageGlobalApi & { dispose(): void };
     const cancelledRunner = cancelled.doc.querySelector('iframe[data-stage-runner="true"]') as HTMLIFrameElement;

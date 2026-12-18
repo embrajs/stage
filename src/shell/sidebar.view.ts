@@ -59,9 +59,9 @@ function buildFolderTree(
 
   for (const entry of entries) {
     const meta = metaMap.get(entry.id);
-    const titleSegments = meta?.title ? meta.title.split("/").filter(Boolean) : [];
-    const hasTitle = titleSegments.length > 0;
-    const segments = hasTitle ? titleSegments : entry.id.split("/").filter(Boolean);
+    if (!meta) continue;
+    const hasTitle = Boolean(meta.title);
+    const segments = (meta.title || entry.id).split("/").filter(Boolean);
     const label = segments.pop() as string;
 
     if (segments.length === 0) {
@@ -145,28 +145,28 @@ function buildSearchResults(
   const results: SearchResultItem[] = [];
   for (const entry of entries) {
     const meta = metaMap.get(entry.id);
-    const rawTitle = meta?.title || entry.id;
+    if (!meta) continue;
+    const rawTitle = meta.title || entry.id;
     const segments = rawTitle.split("/").filter(Boolean);
     const stageLabel = segments[segments.length - 1];
     const folderPath = segments.slice(0, -1).join(" / ");
     const fullStagePath = segments.join(" / ");
 
     const labelIdx = stageLabel.toLowerCase().indexOf(query);
-    if (labelIdx !== -1 || rawTitle.toLowerCase().includes(query) || entry.id.toLowerCase().includes(query)) {
+    if (labelIdx !== -1 || rawTitle.toLowerCase().includes(query)) {
       results.push({
         key: entry.id,
         kind: "stage",
         stageId: entry.id,
         sceneName: null,
         label: stageLabel,
-        path: folderPath || entry.id,
+        path: folderPath,
         query,
         rank: labelIdx === 0 ? 0 : labelIdx > 0 ? 1 : 2,
       });
     }
 
-    const scenes = meta?.scenes ?? [];
-    for (const scene of scenes) {
+    for (const scene of meta.scenes) {
       const sceneIdx = scene.toLowerCase().indexOf(query);
       if (sceneIdx !== -1) {
         results.push({
@@ -413,7 +413,7 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
     const renderSearchResult = (rs: ViewScope, item$: Readable<SearchResultItem>) => {
       const initial = item$.peek();
       const labelHighlight$ = derived(item$, (item) => ({ text: item.label, query: item.query }));
-      const pathHighlight$ = derived(item$, (item) => ({ text: item.path, query: item.query }));
+      const pathHighlight$ = derived(item$, (item) => (item.path ? { text: item.path, query: item.query } : null));
       const isActive$ = computed(() => {
         const cur = item$.get();
         if (props.activeStageId$.get() !== cur.stageId) return false;
@@ -442,7 +442,11 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
           "span",
           { className: "search-result-body" },
           rs.h("span", { className: "search-result-label" }, rs.h(HighlightedText(labelHighlight$))),
-          rs.h("span", { className: "search-result-path" }, rs.h(HighlightedText(pathHighlight$))),
+          rs.h(
+            when(pathHighlight$, (ws, p$) =>
+              ws.h("span", { className: "search-result-path" }, ws.h(HighlightedText(p$))),
+            ),
+          ),
         ),
       );
     };

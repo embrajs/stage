@@ -27,6 +27,7 @@ const entryPoints = {
   index: join(root, "src/index.ts"),
   tools: join(root, "src/tools/index.ts"),
   react: join(root, "src/react/index.ts"),
+  vite: join(root, "src/vite/index.ts"),
 };
 const { name: packageName } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 const cachePath = join(root, "mangle-cache.json");
@@ -76,7 +77,7 @@ await buildDts({
   },
 });
 
-for (const name of ["index", "tools", "react"] as const) {
+for (const name of ["index", "tools", "react", "vite"] as const) {
   const dtsBundle = await readFile(join(outdir, `${name}.d.mts`), "utf8");
   assert(dtsBundle.includes("llms.txt"), `Package guide missing from ${name}.d.mts`);
 }
@@ -87,20 +88,26 @@ const toolsProdBundle = await readFile(join(outdir, "tools.mjs"), "utf8");
 const toolsDevBundle = await readFile(join(outdir, "tools.dev.mjs"), "utf8");
 const reactProdBundle = await readFile(join(outdir, "react.mjs"), "utf8");
 const reactDevBundle = await readFile(join(outdir, "react.dev.mjs"), "utf8");
+const viteProdBundle = await readFile(join(outdir, "vite.mjs"), "utf8");
+const viteDevBundle = await readFile(join(outdir, "vite.dev.mjs"), "utf8");
 assert(!prodBundle.includes("llms.txt"), "Package guide leaked into index.mjs");
 assert(!toolsProdBundle.includes("llms.txt"), "Package guide leaked into tools.mjs");
 assert(!reactProdBundle.includes("llms.txt"), "Package guide leaked into react.mjs");
+assert(!viteProdBundle.includes("llms.txt"), "Package guide leaked into vite.mjs");
 assert(!/process\.env|__DEV__/.test(prodBundle), "Dev token leaked into index.mjs");
 assert(!/process\.env|__DEV__/.test(devBundle), "Unresolved env token leaked into index.dev.mjs");
 assert(!/process\.env|__DEV__/.test(toolsProdBundle), "Dev token leaked into tools.mjs");
 assert(!/process\.env|__DEV__/.test(toolsDevBundle), "Unresolved env token leaked into tools.dev.mjs");
 assert(!/process\.env|__DEV__/.test(reactProdBundle), "Dev token leaked into react.mjs");
 assert(!/process\.env|__DEV__/.test(reactDevBundle), "Unresolved env token leaked into react.dev.mjs");
+assert(!/process\.env|__DEV__/.test(viteProdBundle), "Dev token leaked into vite.mjs");
+assert(!/process\.env|__DEV__/.test(viteDevBundle), "Unresolved env token leaked into vite.dev.mjs");
 assert(prodBundle.includes(".i-lucide-sun"), "index.mjs must inline generated UnoCSS icon styles");
 assert(toolsProdBundle.includes('"@embra/stage"'), "tools.mjs must externally import @embra/stage");
 assert(
   reactProdBundle.includes('"@embra/stage"') && reactProdBundle.includes('"react"'),
   "react.mjs must externally import @embra/stage and react",
 );
+assert(viteProdBundle.includes('"vite"'), "vite.mjs must externally import vite");
 
 await writeFile(cachePath, `${JSON.stringify(mangleCache, null, 2)}\n`);

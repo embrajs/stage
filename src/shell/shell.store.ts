@@ -14,6 +14,7 @@ import {
   parseGlobalsFromRaw,
   resolveGlobals,
 } from "../globals";
+import { readInjectedManifest, STAGE_MANIFEST_EVENT, type StageManifestMap } from "../manifest";
 import type {
   CheckOptions,
   ControlSchema,
@@ -166,15 +167,15 @@ export function createShellStore(
   const storedPrefs = readStoredPrefs(currentWindow);
 
   const initialMeta = new Map<string, StageMetaState>();
-  if (options.manifest) {
+  const injectedManifest = readInjectedManifest(currentWindow);
+  if (injectedManifest) {
     for (const entry of catalog.entries) {
-      const m = options.manifest[entry.id];
-      if (m && (m.title !== undefined || m.description !== undefined || m.scenes !== undefined)) {
-        const description = m.description?.trim();
+      const m = injectedManifest[entry.id];
+      if (m) {
         initialMeta.set(entry.id, {
-          title: m.title ?? "",
-          ...(description ? { description } : {}),
-          scenes: m.scenes ?? [],
+          title: m.title,
+          ...(m.description ? { description: m.description } : {}),
+          scenes: m.scenes,
         });
       }
     }
@@ -279,6 +280,30 @@ export function createShellStore(
   const toolUi = createToolUi();
   const liveLoadedStages = new Set<string>();
   let disposed = false;
+
+  shellScope.use(
+    listen(currentWindow, STAGE_MANIFEST_EVENT, (e) => {
+      const nextManifest = (e as CustomEvent<StageManifestMap | undefined>).detail;
+      if (!nextManifest) return;
+      const curMap = stageMetaMap$.get();
+      const nextMap = new Map<string, StageMetaState>();
+      for (const entry of catalog.entries) {
+        const m = nextManifest[entry.id];
+        const prev = curMap.get(entry.id);
+        if (m) {
+          nextMap.set(entry.id, {
+            title: m.title,
+            ...(m.description ? { description: m.description } : {}),
+            scenes: m.scenes,
+            ...(prev?.sceneDescriptions ? { sceneDescriptions: prev.sceneDescriptions } : {}),
+          });
+        } else if (prev && liveLoadedStages.has(entry.id)) {
+          nextMap.set(entry.id, prev);
+        }
+      }
+      stageMetaMap$.set(nextMap);
+    }),
+  );
 
   let pendingRawUrlControls: Readonly<Record<string, string>> | null =
     Object.keys(parsed.controlsRaw).length > 0 ? parsed.controlsRaw : null;
@@ -616,26 +641,26 @@ export function createShellStore(
       }
     },
     startBackgroundDiscovery: () => {
-      const needsDiscovery = catalog.entries.some((entry) => {
-        const m = options.manifest?.[entry.id];
-        return !m?.title || !m?.scenes;
-      });
-      if (!needsDiscovery) return;
+      const missing = catalog.entries.filter((entry) => !stageMetaMap$.get().has(entry.id));
+      if (missing.length === 0) return;
       void (async () => {
-        const { stages } = await discoverStages(options, undefined, globals$.get(), options.timeoutMs, currentWindow);
-        if (disposed || stages.length === 0) return;
-        const nextMap = new Map(stageMetaMap$.get());
-        for (const st of stages) {
-          if (liveLoadedStages.has(st.id)) continue;
-          const sceneDescriptions = collectSceneDescriptions(st.scenes);
-          nextMap.set(st.id, {
-            title: st.title,
-            ...(st.description ? { description: st.description } : {}),
-            scenes: st.scenes.map((sc) => sc.name),
-            ...(sceneDescriptions ? { sceneDescriptions } : {}),
-          });
+        for (const entry of missing) {
+          if (disposed || liveLoadedStages.has(entry.id)) continue;
+          const { stages } = await discoverStages(options, entry.id, globals$.get(), options.timeoutMs, currentWindow);
+          if (disposed || stages.length === 0) continue;
+          const nextMap = new Map(stageMetaMap$.get());
+          for (const st of stages) {
+            if (liveLoadedStages.has(st.id)) continue;
+            const sceneDescriptions = collectSceneDescriptions(st.scenes);
+            nextMap.set(st.id, {
+              title: st.title,
+              ...(st.description ? { description: st.description } : {}),
+              scenes: st.scenes.map((sc) => sc.name),
+              ...(sceneDescriptions ? { sceneDescriptions } : {}),
+            });
+          }
+          stageMetaMap$.set(nextMap);
         }
-        stageMetaMap$.set(nextMap);
       })();
     },
   };

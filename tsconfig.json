@@ -16,7 +16,8 @@
     "paths": {
       "@embra/stage": ["./src/index.ts"],
       "@embra/stage/tools": ["./src/tools/index.ts"],
-      "@embra/stage/react": ["./src/react/index.ts"]
+      "@embra/stage/react": ["./src/react/index.ts"],
+      "@embra/stage/vite": ["./src/vite/index.ts"]
     },
     "resolveJsonModule": true,
     "skipLibCheck": true,

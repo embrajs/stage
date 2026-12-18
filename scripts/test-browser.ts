@@ -425,6 +425,41 @@ async function runProdSuite(browser: Browser, baseUrl: string): Promise<void> {
   const page = await context.newPage();
 
   try {
+    // 0. Prod Shell uses @embra/stage/vite build-time manifest: instant data-only sidebar & zero eager loading of unopened chunks
+    const requestedUrls: string[] = [];
+    const onRequest = (req: { url(): string }) => requestedUrls.push(req.url());
+    page.on("request", onRequest);
+    await page.goto(`${baseUrl}?stage=dom-demo&scene=Overview`, { waitUntil: "networkidle" });
+    const prodLabels = await page.evaluate(() =>
+      Array.from(document.getElementById("app")?.shadowRoot?.querySelectorAll(".tree-stage-btn") ?? []).map(
+        (b) => b.textContent,
+      ),
+    );
+    assert.deepEqual(prodLabels, [
+      "FailureCases",
+      "DomCard",
+      "ReactCard",
+      "ControlsPanel",
+      "DiagnosticsPanel",
+      "SceneNotes",
+      "Sidebar",
+      "Toolbar",
+    ]);
+    const runnerCount = await page.evaluate(() => document.querySelectorAll('iframe[data-stage-runner="true"]').length);
+    assert.equal(runnerCount, 0, "Expected zero background discovery iframes in production build");
+    assert(
+      !requestedUrls.some((u) => u.includes("react-demo.stage")),
+      `Unopened react-demo chunk should not be fetched on initial load: ${requestedUrls.join(", ")}`,
+    );
+    // Selecting ReactCard loads its chunk lazily on demand
+    await page.getByRole("button", { name: "ReactCard", exact: true }).click();
+    await page.frameLocator("iframe.canvas-frame").locator('[data-stage-card="true"]').waitFor({ state: "visible" });
+    assert(
+      requestedUrls.some((u) => u.includes("react-demo.stage")),
+      "Expected react-demo chunk to be fetched lazily when selected",
+    );
+    page.off("request", onRequest);
+
     // 1. Prod g.theme=unstyled vs g.theme=dark CSS isolation
     await page.goto(`${baseUrl}?canvas=1&stage=dom-demo&scene=Playground&g.theme=unstyled`, {
       waitUntil: "domcontentloaded",

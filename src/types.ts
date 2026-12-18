@@ -270,12 +270,6 @@ export interface ToolbarConfig {
 
 export type StageLoader = () => Promise<{ readonly default?: unknown }>;
 
-export interface StageManifestEntry {
-  readonly title?: string;
-  readonly description?: string;
-  readonly scenes?: readonly string[];
-}
-
 export interface StageBrandConfig {
   readonly title?: string;
   readonly logo?: string | Node | (() => Node) | null;
@@ -292,7 +286,6 @@ export interface StageAppConfig {
   readonly viewport?: ViewportConfig;
   readonly setup?: StageSetup;
   readonly toolbar?: ToolbarConfig;
-  readonly manifest?: Readonly<Record<string, StageManifestEntry>>;
   readonly timeoutMs?: number;
 }
 
