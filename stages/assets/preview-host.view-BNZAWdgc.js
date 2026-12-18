@@ -1,4 +1,4 @@
-import{C as e,E as t,_ as n,x as r}from"./index-BXm1e_Kz.js";var i=`
+import{C as e,E as t,_ as n,x as r}from"./index-DH-sneA6.js";var i=`
 :host,
 [data-shell-theme="light"] {
   /* Radix Colors Pure Gray 12-Step (Light) */

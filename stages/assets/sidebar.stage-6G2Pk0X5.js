@@ -1,4 +1,4 @@
-import{C as e,D as t,E as n,_ as r,b as i,c as a,d as o,f as s,g as c,j as l,l as u,m as d,s as f,u as p,w as m,y as h}from"./index-BXm1e_Kz.js";import{n as g,t as _}from"./preview-host.view-D-rWmb4s.js";var v=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+import{C as e,D as t,E as n,_ as r,b as i,c as a,d as o,f as s,g as c,j as l,l as u,m as d,s as f,u as p,w as m,y as h}from"./index-DH-sneA6.js";import{n as g,t as _}from"./preview-host.view-BNZAWdgc.js";var v=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <title>@embra/stage</title>
   <path fill="#FB4A1B" d="M12.01 67.9H87.99A42 42 0 0 1 12.01 67.9ZM23.09 17.75A42 42 0 0 1 31.35 12.37L68.5 59.5H36.5ZM9.09 59.5A42 42 0 0 1 16.49 24.68L27.68 59.5ZM39.62 9.3A42 42 0 0 1 90.91 59.5H79.2Z" />
 </svg>
