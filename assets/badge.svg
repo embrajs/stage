@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="114" height="20" role="img" aria-label="Embra: Stages">
+  <title>Embra: Stages</title>
+  <linearGradient id="s" x2="0" y2="100%">
+    <stop offset="0" stop-color="#bbb" stop-opacity=".1" />
+    <stop offset="1" stop-opacity=".1" />
+  </linearGradient>
+  <clipPath id="r">
+    <rect width="114" height="20" rx="3" fill="#fff" />
+  </clipPath>
+  <g clip-path="url(#r)">
+    <rect width="64" height="20" fill="#151312" />
+    <rect x="64" width="50" height="20" fill="#fb4a1b" />
+    <rect width="114" height="20" fill="url(#s)" />
+    <path d="M64 .5H3A2.5 2.5 0 0 0 .5 3v14A2.5 2.5 0 0 0 3 19.5h61" fill="none" stroke="#fff" stroke-opacity=".14" />
+  </g>
+  <g transform="translate(3.8 2.5) scale(.15)">
+    <path fill="#fb4a1b" d="M12.01 67.9H87.99A42 42 0 0 1 12.01 67.9ZM23.09 17.75A42 42 0 0 1 31.35 12.37L68.5 59.5H36.5ZM9.09 59.5A42 42 0 0 1 16.49 24.68L27.68 59.5ZM39.62 9.3A42 42 0 0 1 90.91 59.5H79.2Z" />
+  </g>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110">
+    <text aria-hidden="true" x="398" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="356">Embra</text>
+    <text x="398" y="140" transform="scale(.1)" textLength="356">Embra</text>
+    <text aria-hidden="true" x="890" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="376">Stages</text>
+    <text x="890" y="140" transform="scale(.1)" textLength="376">Stages</text>
+  </g>
+</svg>
