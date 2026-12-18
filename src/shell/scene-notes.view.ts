@@ -40,11 +40,9 @@ export function SceneNotes({ description$ }: SceneNotesProps): View<HTMLElement>
       }
     });
 
-    if (typeof ResizeObserver !== "undefined") {
-      const ro = new ResizeObserver(measure);
-      ro.observe(descEl);
-      s.use(() => ro.disconnect());
-    }
+    const ro = new ResizeObserver(measure);
+    ro.observe(descEl);
+    s.use(() => ro.disconnect());
 
     s.use(
       description$.subscribe(

@@ -1,10 +1,11 @@
 import { bindAttr, bindValue, each, el, listen, match, type View, type ViewScope, view, when } from "@embra/dom";
 import { computed, derived, type Readable, type Writable, writable } from "@embra/reactivity";
-import { HoverGroup, Tooltip } from "@embra/ui";
+import { HoverGroup, Tooltip, VirtualTree } from "@embra/ui";
+import type { FlatTreeNode, TreeItem } from "@embra/ui/primitives";
 import logoSvg from "../../assets/logo.svg?raw";
 import type { StageBrandConfig } from "../types";
 import type { NormalizedStageEntry } from "../url";
-import type { ShellThemeMode, StageMetaState, TreeFolder, TreeStageItem } from "./types";
+import type { ShellThemeMode, StageMetaState } from "./types";
 
 const DEFAULT_BRAND_TITLE = "Embra Stages";
 
@@ -30,31 +31,116 @@ export interface SidebarProps {
   readonly onSelectShellThemeMode: (mode: ShellThemeMode) => void;
 }
 
+interface SidebarFolderNode {
+  readonly kind: "folder";
+  readonly name: string;
+  readonly indentLevel: number;
+  readonly isFirst: boolean;
+}
+
+interface SidebarStageNode {
+  readonly kind: "stage";
+  readonly stageId: string;
+  readonly label: string;
+  readonly description?: string;
+  readonly hasScenes: boolean;
+  readonly indentLevel: number;
+}
+
+interface SidebarSceneNode {
+  readonly kind: "scene";
+  readonly stageId: string;
+  readonly sceneName: string;
+  readonly indentLevel: number;
+  readonly isFirst: boolean;
+  readonly isLast: boolean;
+}
+
+type SidebarTreeNode = SidebarFolderNode | SidebarStageNode | SidebarSceneNode;
+
+interface StageBuilder {
+  readonly entry: NormalizedStageEntry;
+  readonly label: string;
+  readonly meta: StageMetaState;
+}
+
 interface FolderBuilder {
   readonly key: string;
   name: string;
   hasTitleName: boolean;
   readonly folders: Map<string, FolderBuilder>;
-  readonly stages: TreeStageItem[];
+  readonly stages: StageBuilder[];
 }
 
-function finalizeFolder(builder: FolderBuilder): TreeFolder {
+function buildStageTreeItem(
+  stage: StageBuilder,
+  indentLevel: number,
+  activeStageId: string | null,
+): TreeItem<SidebarTreeNode> {
+  const { entry, label, meta } = stage;
+  const scenes = meta.scenes;
+  const hasScenes = scenes.length > 0;
   return {
-    key: builder.key,
-    name: builder.name,
-    folders: Array.from(builder.folders.values(), finalizeFolder),
-    stages: builder.stages,
+    key: `stage:${entry.id}`,
+    data: {
+      kind: "stage",
+      stageId: entry.id,
+      label,
+      description: meta.description,
+      hasScenes,
+      indentLevel,
+    },
+    collapsible: hasScenes,
+    collapsed: hasScenes && entry.id !== activeStageId,
+    children: hasScenes
+      ? scenes.map((sceneName, i) => ({
+          key: `scene:${entry.id}/${sceneName}`,
+          data: {
+            kind: "scene",
+            stageId: entry.id,
+            sceneName,
+            indentLevel,
+            isFirst: i === 0,
+            isLast: i === scenes.length - 1,
+          },
+        }))
+      : undefined,
   };
 }
 
-function buildFolderTree(
+function buildFolderTreeItem(
+  builder: FolderBuilder,
+  indentLevel: number,
+  isFirst: boolean,
+  activeStageId: string | null,
+): TreeItem<SidebarTreeNode> {
+  const children: TreeItem<SidebarTreeNode>[] = [];
+  for (const stage of builder.stages) {
+    children.push(buildStageTreeItem(stage, indentLevel, activeStageId));
+  }
+  for (const sub of builder.folders.values()) {
+    children.push(buildFolderTreeItem(sub, indentLevel + 1, false, activeStageId));
+  }
+  return {
+    key: `folder:${builder.key}`,
+    data: {
+      kind: "folder",
+      name: builder.name,
+      indentLevel,
+      isFirst,
+    },
+    collapsible: true,
+    collapsed: false,
+    children,
+  };
+}
+
+function buildSidebarTreeItems(
   entries: readonly NormalizedStageEntry[],
   metaMap: ReadonlyMap<string, StageMetaState>,
-): {
-  readonly rootStages: readonly TreeStageItem[];
-  readonly folders: readonly TreeFolder[];
-} {
-  const rootStages: TreeStageItem[] = [];
+  activeStageId: string | null,
+): readonly TreeItem<SidebarTreeNode>[] {
+  const rootStages: StageBuilder[] = [];
   const rootFolders = new Map<string, FolderBuilder>();
 
   for (const entry of entries) {
@@ -65,7 +151,7 @@ function buildFolderTree(
     const label = segments.pop() as string;
 
     if (segments.length === 0) {
-      rootStages.push({ entry, label });
+      rootStages.push({ entry, label, meta });
       continue;
     }
 
@@ -94,13 +180,29 @@ function buildFolderTree(
       currentMap = folder.folders;
     }
 
-    targetFolder.stages.push({ entry, label });
+    targetFolder.stages.push({ entry, label, meta });
   }
 
-  return {
-    rootStages,
-    folders: Array.from(rootFolders.values(), finalizeFolder),
-  };
+  const items: TreeItem<SidebarTreeNode>[] = [];
+  for (const stage of rootStages) {
+    items.push(buildStageTreeItem(stage, 0, activeStageId));
+  }
+  let isFirstFolder = items.length === 0;
+  for (const folder of rootFolders.values()) {
+    items.push(buildFolderTreeItem(folder, 0, isFirstFolder, activeStageId));
+    isFirstFolder = false;
+  }
+  return items;
+}
+
+function getSidebarRowHeight(node: FlatTreeNode<SidebarTreeNode>): number {
+  const data = node.data;
+  if (data.kind === "folder") {
+    if (data.indentLevel > 0) return 30;
+    return data.isFirst ? 26 : 38;
+  }
+  if (data.kind === "stage") return 30;
+  return 26 + (data.isFirst ? 2 : 0) + (data.isLast ? 4 : 1);
 }
 
 function createBrandElement(brand?: StageBrandConfig): HTMLElement {
@@ -210,21 +312,6 @@ function HighlightedText(source$: Readable<{ readonly text: string; readonly que
 
 export function Sidebar(props: SidebarProps): View<HTMLElement> {
   return view((s) => {
-    const initialActive = props.activeStageId$.peek();
-    const expandedStages$ = s.use(writable<ReadonlySet<string>>(initialActive ? new Set([initialActive]) : new Set()));
-    s.use(
-      props.activeStageId$.subscribe(
-        (id) => {
-          if (id && !expandedStages$.peek().has(id)) {
-            const next = new Set(expandedStages$.peek());
-            next.add(id);
-            expandedStages$.set(next);
-          }
-        },
-        { sync: true, immediate: false },
-      ),
-    );
-
     const brandEl = createBrandElement(props.brand);
     const creditMark = el("span", { className: "stage-credit-mark", attrs: { "aria-hidden": "true" } });
     creditMark.innerHTML = logoSvg;
@@ -235,9 +322,9 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
     const isFiltering$ = derived(normalizedQuery$, (q) => q.length > 0);
     const hasFilterText$ = derived(props.filterQuery$, (q) => q.length > 0);
 
-    const tree$ = derived(props.metaMap$, (metaMap) => buildFolderTree(props.entries, metaMap));
-    const rootStages$ = derived(tree$, (t) => t.rootStages);
-    const folders$ = derived(tree$, (t) => t.folders);
+    const treeItems$ = derived(props.metaMap$, (metaMap) =>
+      buildSidebarTreeItems(props.entries, metaMap, props.activeStageId$.peek()),
+    );
 
     const searchResults$ = derived([normalizedQuery$, props.metaMap$], (query, metaMap) =>
       query ? buildSearchResults(props.entries, metaMap, query) : [],
@@ -247,168 +334,239 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
       return searchResults$.get().length > 0 ? "results" : "empty";
     });
 
-    const renderStageNode = (item$: Readable<TreeStageItem>) =>
-      view((ns) => {
-        const entry = item$.peek().entry;
-        const isActive$ = derived(props.activeStageId$, (id) => id === entry.id);
-        const labelText$ = derived(item$, (item) => item.label);
-        const stageDescription$ = derived(props.metaMap$, (map) => map.get(entry.id)?.description);
-        const scenesList$ = derived(props.metaMap$, (map) => map.get(entry.id)?.scenes ?? []);
-        const hasScenes$ = derived(scenesList$, (scenes) => scenes.length > 0);
-        const isOpen$ = computed(() => hasScenes$.get() && expandedStages$.get().has(entry.id));
-        const isActiveStr$ = derived(isActive$, String);
-        const isOpenStr$ = derived(isOpen$, String);
+    const activateStage = (stage: SidebarStageNode, toggle: () => void) => {
+      if (props.activeStageId$.peek() === stage.stageId && stage.hasScenes) {
+        toggle();
+        return;
+      }
+      props.onSelectStage(stage.stageId, null);
+    };
 
-        return ns.h(
-          "div",
-          { className: "tree-stage" },
-          ns.h(
-            "div",
-            {
-              className: "tree-stage-row",
-              attrs: {
-                "data-active": isActiveStr$,
-                "data-open": isOpenStr$,
-              },
-            },
-            ns.h(
-              "button",
+    const activateNode = (node: FlatTreeNode<SidebarTreeNode>, toggle: () => void) => {
+      const data = node.data;
+      if (data.kind === "folder") {
+        toggle();
+      } else if (data.kind === "stage") {
+        activateStage(data, toggle);
+      } else {
+        props.onSelectStage(data.stageId, data.sceneName);
+      }
+    };
+
+    const tree = s.use(
+      VirtualTree<SidebarTreeNode>({
+        items$: treeItems$,
+        itemHeight: getSidebarRowHeight,
+        selectionMode: "none",
+        paddingTop: 6,
+        paddingBottom: 12,
+        initialHeight: 600,
+        scrollbarSize: 8,
+        ariaLabel: "Stages",
+        className: "sidebar-tree",
+        getRowAttrs: (node) => ({
+          "aria-label": node.data.kind === "stage" ? node.data.label : undefined,
+        }),
+        onActivate: (node, event) => {
+          if (event.type === "keydown") {
+            activateNode(node, () => tree.toggle(node.key));
+          }
+        },
+        getTemplateId: (node) => node.data.kind,
+        templates: {
+          folder: (rs, { node$, toggle }) => {
+            const folder$ = derived(node$, (n) => n.data as SidebarFolderNode);
+            return rs.h(
+              "div",
               {
-                type: "button",
-                className: "tree-stage-btn",
+                className: "tree-folder-row",
                 attrs: {
-                  "data-active": isActiveStr$,
-                  "data-has-scenes": derived(hasScenes$, String),
-                  "data-open": isOpenStr$,
+                  "data-nested": derived(folder$, (f) => String(f.indentLevel > 0)),
+                  "data-first": derived(folder$, (f) => String(f.isFirst)),
+                  "data-collapsed": derived(node$, (n) => String(n.collapsed)),
                 },
-                on: {
-                  click: () => {
-                    if (props.activeStageId$.get() === entry.id && hasScenes$.get()) {
-                      const next = new Set(expandedStages$.peek());
-                      if (next.has(entry.id)) {
-                        next.delete(entry.id);
-                      } else {
-                        next.add(entry.id);
-                      }
-                      expandedStages$.set(next);
-                      return;
-                    }
-                    props.onSelectStage(entry.id, null);
-                  },
+                style: {
+                  paddingLeft: derived(folder$, (f) => (f.indentLevel > 0 ? `${f.indentLevel * 12}px` : "")),
                 },
               },
-              el("span", {
-                className: "tree-stage-chevron st-icon i-lucide-chevron-right",
-                attrs: { "aria-hidden": "true" },
-              }),
-              el("span", {
-                className: "tree-stage-icon st-icon i-lucide-box",
-                attrs: { "aria-hidden": "true" },
-              }),
-              ns.h("span", { className: "tree-stage-label" }, labelText$),
-            ),
-            ns.h(
-              when(stageDescription$, (ws, desc$) =>
-                ws.h(
-                  "button",
+              rs.h(
+                "div",
+                {
+                  className: "tree-folder-head",
+                  on: { click: () => toggle() },
+                },
+                rs.h(
+                  "span",
+                  { className: "tree-folder-label" },
+                  derived(folder$, (f) => f.name),
+                ),
+                el("span", {
+                  className: "tree-folder-chevron st-icon i-lucide-chevron-right",
+                  attrs: { "aria-hidden": "true" },
+                }),
+              ),
+            );
+          },
+          stage: (rs, { node$, index$, toggle }) => {
+            const stage$ = derived(node$, (n) => n.data as SidebarStageNode);
+            const isActive$ = derived([stage$, props.activeStageId$], (st, activeId) => activeId === st.stageId);
+            const isOpen$ = derived(node$, (n) => n.collapsible && !n.collapsed);
+            const isActiveStr$ = derived(isActive$, String);
+            const isOpenStr$ = derived(isOpen$, String);
+            const labelText$ = derived(stage$, (st) => st.label);
+            const infoStageId$ = derived([stage$, index$], (st, idx) =>
+              idx >= 0 && st.description ? st.stageId : null,
+            );
+
+            return rs.h(
+              "div",
+              {
+                className: "tree-stage",
+                style: {
+                  paddingLeft: derived(stage$, (st) => (st.indentLevel > 0 ? `${st.indentLevel * 12}px` : "")),
+                },
+              },
+              rs.h(
+                "div",
+                {
+                  className: "tree-stage-row",
+                  attrs: {
+                    "data-active": isActiveStr$,
+                    "data-open": isOpenStr$,
+                  },
+                },
+                rs.h(
+                  "div",
                   {
-                    type: "button",
-                    className: "tree-stage-info",
+                    className: "tree-stage-btn",
                     attrs: {
-                      "aria-label": derived(labelText$, (label) => `${label} description`),
+                      "data-active": isActiveStr$,
+                      "data-has-scenes": derived(stage$, (st) => String(st.hasScenes)),
+                      "data-open": isOpenStr$,
                     },
-                    setup: (node, owner) => {
-                      const tip = owner.use(
-                        Tooltip(node, {
-                          content: (ts) => ts.h("p", { className: "stage-info-desc" }, desc$),
-                          side: "right",
-                          align: "center",
-                          offset: 10,
-                          interactive: true,
-                          group: infoTooltipGroup,
-                          className: "stage-info-tooltip",
-                        }),
-                      );
-                      owner.use(bindAttr(node, "data-open", owner.use(derived(tip.open$, String))));
-                      owner.use(listen(node, "click", () => tip.open()));
+                    on: {
+                      click: () => activateStage(stage$.peek(), toggle),
                     },
                   },
-                  el("span", { className: "st-icon i-lucide-info", attrs: { "aria-hidden": "true" } }),
+                  el("span", {
+                    className: "tree-stage-chevron st-icon i-lucide-chevron-right",
+                    attrs: { "aria-hidden": "true" },
+                  }),
+                  el("span", {
+                    className: "tree-stage-icon st-icon i-lucide-box",
+                    attrs: { "aria-hidden": "true" },
+                  }),
+                  rs.h("span", { className: "tree-stage-label" }, labelText$),
+                ),
+                rs.h(
+                  match(infoStageId$, (ms, infoStageId) => {
+                    if (!infoStageId) return null;
+                    return ms.h(
+                      "button",
+                      {
+                        type: "button",
+                        tabIndex: -1,
+                        className: "tree-stage-info",
+                        attrs: {
+                          "aria-label": derived(labelText$, (label) => `${label} description`),
+                        },
+                        setup: (node, owner) => {
+                          const tip = owner.use(
+                            Tooltip(node, {
+                              content: (ts) =>
+                                ts.h(
+                                  "p",
+                                  { className: "stage-info-desc" },
+                                  derived(stage$, (st) => st.description),
+                                ),
+                              side: "right",
+                              align: "center",
+                              offset: 10,
+                              interactive: true,
+                              group: infoTooltipGroup,
+                              className: "stage-info-tooltip",
+                            }),
+                          );
+                          owner.use(bindAttr(node, "data-open", owner.use(derived(tip.open$, String))));
+                          owner.use(
+                            listen(node, "click", (e) => {
+                              e.stopPropagation();
+                              tip.open();
+                            }),
+                          );
+                        },
+                      },
+                      el("span", { className: "st-icon i-lucide-info", attrs: { "aria-hidden": "true" } }),
+                    );
+                  }),
                 ),
               ),
-            ),
-          ),
-          ns.h(
-            when(isOpen$, (ws) =>
-              ws.h(
+            );
+          },
+          scene: (rs, { node$ }) => {
+            const scene$ = derived(node$, (n) => n.data as SidebarSceneNode);
+            const isActive$ = derived(
+              [scene$, props.activeStageId$, props.activeSceneName$],
+              (sc, activeStageId, activeSceneName) => activeStageId === sc.stageId && activeSceneName === sc.sceneName,
+            );
+
+            return rs.h(
+              "div",
+              {
+                className: "tree-scene-wrap",
+                attrs: {
+                  "data-first": derived(scene$, (sc) => String(sc.isFirst)),
+                  "data-last": derived(scene$, (sc) => String(sc.isLast)),
+                },
+                style: {
+                  paddingLeft: derived(scene$, (sc) => (sc.indentLevel > 0 ? `${sc.indentLevel * 12}px` : "")),
+                },
+              },
+              rs.h(
                 "div",
-                { className: "tree-scenes" },
-                ws.h(
-                  each(
-                    scenesList$,
-                    (sceneName) => sceneName,
-                    (rs, sceneName$) =>
-                      rs.h(
-                        "button",
-                        {
-                          type: "button",
-                          className: "tree-scene-btn",
-                          attrs: {
-                            "data-active": computed(() =>
-                              String(
-                                props.activeStageId$.get() === entry.id &&
-                                  props.activeSceneName$.get() === sceneName$.get(),
-                              ),
-                            ),
-                          },
-                          on: { click: () => props.onSelectStage(entry.id, sceneName$.get()) },
-                        },
-                        el("span", {
-                          className: "tree-scene-icon st-icon i-lucide-bookmark",
-                          attrs: { "aria-hidden": "true" },
-                        }),
-                        rs.h("span", { className: "tree-scene-label" }, sceneName$),
-                      ),
+                { className: "tree-scene-rail" },
+                rs.h(
+                  "div",
+                  {
+                    className: "tree-scene-btn",
+                    attrs: {
+                      "data-active": derived(isActive$, String),
+                    },
+                    on: {
+                      click: () => {
+                        const sc = scene$.peek();
+                        props.onSelectStage(sc.stageId, sc.sceneName);
+                      },
+                    },
+                  },
+                  el("span", {
+                    className: "tree-scene-icon st-icon i-lucide-bookmark",
+                    attrs: { "aria-hidden": "true" },
+                  }),
+                  rs.h(
+                    "span",
+                    { className: "tree-scene-label" },
+                    derived(scene$, (sc) => sc.sceneName),
                   ),
                 ),
               ),
-            ),
-          ),
-        );
-      });
+            );
+          },
+        },
+      }),
+    );
 
-    const renderFolder = (fs: ViewScope, folder$: Readable<TreeFolder>) => {
-      const folderStages$ = derived(folder$, (f) => f.stages);
-      const subFolders$ = derived(folder$, (f) => f.folders);
-      return fs.h(
-        "details",
-        { className: "tree-folder", open: true },
-        fs.h(
-          "summary",
-          fs.h(
-            "span",
-            { className: "tree-folder-label" },
-            derived(folder$, (f) => f.name),
-          ),
-          el("span", {
-            className: "tree-folder-chevron st-icon i-lucide-chevron-right",
-            attrs: { "aria-hidden": "true" },
-          }),
-        ),
-        fs.h(
-          "div",
-          { className: "tree-folder-items" },
-          fs.h(
-            each(
-              folderStages$,
-              (item) => item.entry.id,
-              (rs, item$) => rs.h(renderStageNode(item$)),
-            ),
-          ),
-          fs.h(each(subFolders$, (sub) => sub.key, renderFolder)),
-        ),
-      );
-    };
+    s.use(
+      props.activeStageId$.subscribe(
+        (id) => {
+          const key = `stage:${id}`;
+          tree.model.reveal(key);
+          tree.expand(key);
+          tree.list.reveal(tree.model.getIndex(key), "auto");
+        },
+        { sync: true, immediate: false },
+      ),
+    );
 
     const renderSearchResult = (rs: ViewScope, item$: Readable<SearchResultItem>) => {
       const initial = item$.peek();
@@ -591,18 +749,7 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
       s.h(
         "nav",
         { className: "tree" },
-        s.h(
-          "div",
-          { className: "tree-list", hidden: isFiltering$ },
-          s.h(
-            each(
-              rootStages$,
-              (item) => item.entry.id,
-              (rs, item$) => rs.h(renderStageNode(item$)),
-            ),
-          ),
-          s.h(each(folders$, (folder) => folder.key, renderFolder)),
-        ),
+        s.h("div", { className: "tree-list", hidden: isFiltering$ }, tree.el),
         s.h(
           match(searchPanelMode$, (ms, mode) => {
             if (mode === "results") {

@@ -355,7 +355,17 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
       90,
     );
     // Switching to short Overview scene hides Show more toggle cleanly
-    await page.getByRole("button", { name: "Overview" }).click();
+    await page.getByRole("treeitem", { name: "Overview", exact: true }).click();
+    await page.waitForFunction(() => !document.getElementById("app")?.shadowRoot?.querySelector(".scene-desc-toggle"));
+    // Sidebar VirtualTree keeps DOM focus on role="tree" and supports ArrowDown + Enter keyboard navigation
+    const focusedTreeRole = await page.evaluate(() =>
+      document.getElementById("app")?.shadowRoot?.activeElement?.getAttribute("role"),
+    );
+    assert.equal(focusedTreeRole, "tree");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => new URL(window.location.href).searchParams.get("scene") === "Playground");
+    await page.getByRole("treeitem", { name: "Overview", exact: true }).click();
     await page.waitForFunction(() => !document.getElementById("app")?.shadowRoot?.querySelector(".scene-desc-toggle"));
     // Verify Overview 2x2 matrix inside canvas: cards 0 & 1 (short + exact 5 lines) have no toggle, cards 2 & 3 do
     await frame.locator(".scene-desc").nth(3).waitFor({ state: "visible" });
@@ -452,7 +462,7 @@ async function runProdSuite(browser: Browser, baseUrl: string): Promise<void> {
       `Unopened react-demo chunk should not be fetched on initial load: ${requestedUrls.join(", ")}`,
     );
     // Selecting ReactCard loads its chunk lazily on demand
-    await page.getByRole("button", { name: "ReactCard", exact: true }).click();
+    await page.getByRole("treeitem", { name: "ReactCard", exact: true }).click();
     await page.frameLocator("iframe.canvas-frame").locator('[data-stage-card="true"]').waitFor({ state: "visible" });
     assert(
       requestedUrls.some((u) => u.includes("react-demo.stage")),

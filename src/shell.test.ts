@@ -1,6 +1,6 @@
 import { el } from "@embra/dom";
 import { flush } from "@embra/reactivity";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CanvasHostHandle } from "./bridge";
 import { ctrl } from "./controls";
 import { defineTool } from "./globals";
@@ -104,9 +104,33 @@ function getBridgeMap(win: Window) {
   return (win as unknown as Record<symbol, Map<string, Record<string, (...args: any[]) => any>>>)[BRIDGE_SYMBOL];
 }
 
+function queryOrderedTree<T extends Element = HTMLElement>(root: ParentNode, selector: string): T[] {
+  return Array.from(root.querySelectorAll<HTMLElement>('[role="treeitem"]'))
+    .sort((a, b) => Number(a.getAttribute("data-index")) - Number(b.getAttribute("data-index")))
+    .flatMap((row) => Array.from(row.querySelectorAll<T>(selector)));
+}
+
 describe("shell UI & createStageApp", () => {
+  let roCallbacks: ResizeObserverCallback[] = [];
+
+  beforeEach(() => {
+    roCallbacks = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          roCallbacks.push(cb);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("throws and renders fatal error on duplicate normalized stage IDs", () => {
@@ -751,10 +775,41 @@ describe("shell UI & createStageApp", () => {
     // Query active status while handle1 is connected
     expect((await api.status()).stage).toBe("button");
 
-    // Switch stage via sidebar button
+    // Switch stage via sidebar button + VirtualTree folder click & keyboard Enter activation
     sashBtn.click();
     flush();
     expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("stage")).toBe("primitives/sash");
+
+    const treeEl = shadow.querySelector('[role="tree"]') as HTMLElement;
+    const folderHeads = queryOrderedTree<HTMLElement>(shadow, ".tree-folder-head");
+    expect(folderHeads.map((f) => f.textContent)).toEqual(["UI", "Primitives"]);
+    // Clicking a folder head collapses it, and dblclick does not double-toggle via onActivate
+    folderHeads[0].click();
+    flush();
+    expect(shadow.querySelectorAll(".tree-stage-btn").length).toBe(2);
+    folderHeads[0].dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    flush();
+    expect(shadow.querySelectorAll(".tree-stage-btn").length).toBe(2);
+    // Enter on focused UI folder expands it back; ArrowDown + Enter activates Button stage
+    treeEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
+    flush();
+    expect(shadow.querySelectorAll(".tree-stage-btn").length).toBe(3);
+    treeEl.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", cancelable: true }));
+    treeEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
+    flush();
+    expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("stage")).toBe("button");
+    // ArrowDown past Primitives folder & Grid onto Sash stage + Enter activates Sash; ArrowDown onto Overview scene + Enter activates scene
+    treeEl.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", cancelable: true }));
+    treeEl.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", cancelable: true }));
+    treeEl.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", cancelable: true }));
+    treeEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
+    flush();
+    expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("stage")).toBe("primitives/sash");
+    treeEl.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", cancelable: true }));
+    treeEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
+    flush();
+    expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("stage")).toBe("primitives/sash");
+    expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("scene")).toBe("Overview");
 
     // API methods
     expect((await api.status()).stage).toBe("primitives/sash");
@@ -980,20 +1035,12 @@ describe("shell UI & createStageApp", () => {
 
     const fullShadow = full.target.shadowRoot;
     if (!fullShadow) throw new Error("Expected full shadowRoot");
-    const folderSummaries = Array.from(fullShadow.querySelectorAll(".tree-folder > summary")).map((s) => s.textContent);
+    const folderSummaries = queryOrderedTree(fullShadow, ".tree-folder-head").map((s) => s.textContent);
     expect(folderSummaries).toEqual(["Design", "Atoms", "Primitives"]);
-    const stageLabels = Array.from(fullShadow.querySelectorAll(".tree-stage-btn")).map((b) => b.textContent);
+    const stageLabels = queryOrderedTree(fullShadow, ".tree-stage-btn").map((b) => b.textContent);
     expect(stageLabels).toEqual(["Icon", "Grid", "Sash"]);
     expect(full.doc.querySelectorAll('iframe[data-stage-runner="true"]')).toHaveLength(0);
     // Only stages with a description render the info tooltip button
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      },
-    );
     const infoBtns = Array.from(fullShadow.querySelectorAll<HTMLButtonElement>(".tree-stage-info"));
     expect(infoBtns).toHaveLength(1);
     expect(infoBtns[0].getAttribute("aria-label")).toBe("Sash description");
@@ -1004,7 +1051,6 @@ describe("shell UI & createStageApp", () => {
     const tooltipEl = fullShadow.querySelector(".stage-info-tooltip");
     expect(tooltipEl?.querySelector(".stage-info-desc")?.textContent).toBe("Draggable hairline resize divider.");
     fullApi.dispose();
-    vi.unstubAllGlobals();
     expect(full.target.getAttribute("data-shell-theme")).toBeNull();
 
     // Root-level stage search omits redundant path subtitle when there is no folder
@@ -1132,9 +1178,9 @@ describe("shell UI & createStageApp", () => {
     }
 
     await vi.waitFor(() => {
-      const labels = Array.from(bgShadow.querySelectorAll(".tree-stage-btn")).map((b) => b.textContent);
+      const labels = queryOrderedTree(bgShadow, ".tree-stage-btn").map((b) => b.textContent);
       expect(labels).toEqual(["LiveButton", "alpha", "Sash", "Static"]);
-      expect(Array.from(bgShadow.querySelectorAll(".tree-folder > summary")).map((s) => s.textContent)).toEqual([
+      expect(queryOrderedTree(bgShadow, ".tree-folder-head").map((s) => s.textContent)).toEqual([
         "Components",
         "Primitives",
       ]);
@@ -1161,7 +1207,7 @@ describe("shell UI & createStageApp", () => {
       }),
     );
     flush();
-    expect(Array.from(bgShadow.querySelectorAll(".tree-stage-btn")).map((b) => b.textContent)).toEqual([
+    expect(queryOrderedTree(bgShadow, ".tree-stage-btn").map((b) => b.textContent)).toEqual([
       "LiveButton",
       "Sash",
       "UpdatedStatic",
@@ -1179,20 +1225,6 @@ describe("shell UI & createStageApp", () => {
     bgApi.dispose();
 
     // Long scene description (> 5 lines) reveals Show more / Show less toggle and resets on scene switch
-    const roCallbacks: ResizeObserverCallback[] = [];
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        readonly cb: ResizeObserverCallback;
-        constructor(cb: ResizeObserverCallback) {
-          this.cb = cb;
-          roCallbacks.push(cb);
-        }
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      },
-    );
     const pendingRafs: FrameRequestCallback[] = [];
     const rafSpy = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
       pendingRafs.push(cb);
@@ -1277,7 +1309,6 @@ describe("shell UI & createStageApp", () => {
     } finally {
       rafSpy.mockRestore();
       cafSpy.mockRestore();
-      vi.unstubAllGlobals();
     }
 
     // Disposing during selective discovery skips remaining entries cleanly

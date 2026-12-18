@@ -387,13 +387,11 @@ export function Toolbar(props: ToolbarProps): View<HTMLElement> {
       {
         className: "toolbar",
         setup: (node, owner) => {
-          if (typeof ResizeObserver !== "undefined") {
-            owner.use(
-              trackSize(node, (entry) => {
-                recompute(Math.floor(entry.contentRect.width));
-              }),
-            );
-          }
+          owner.use(
+            trackSize(node, (entry) => {
+              recompute(Math.floor(entry.contentRect.width));
+            }),
+          );
         },
       },
       s.h("div", { className: "toolbar-slot toolbar-slot-start" }, ...startNodes),
