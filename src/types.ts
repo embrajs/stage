@@ -109,6 +109,7 @@ export interface SceneObject<
   TMode extends RendererMode = RendererMode,
   TSchema extends ControlSchema = ControlSchema,
 > {
+  readonly description?: string;
   readonly controls?: TSchema;
   readonly layout?: StageLayout;
   readonly globals?: Readonly<Record<string, unknown>>;
@@ -124,6 +125,7 @@ export type SceneDefinition<
 
 export interface NormalizedScene {
   readonly name: string;
+  readonly description?: string;
   readonly layout?: StageLayout;
   readonly globals?: Readonly<Record<string, unknown>>;
   readonly viewport?: ViewportConfig;
@@ -133,6 +135,7 @@ export interface NormalizedScene {
 
 export interface StageDefinition<TOutput = unknown, TMode extends RendererMode = RendererMode> {
   readonly title?: string;
+  readonly description?: string;
   readonly layout?: StageLayout;
   readonly globals?: Readonly<Record<string, unknown>>;
   readonly viewport?: ViewportConfig;
@@ -269,6 +272,7 @@ export type StageLoader = () => Promise<{ readonly default?: unknown }>;
 
 export interface StageManifestEntry {
   readonly title?: string;
+  readonly description?: string;
   readonly scenes?: readonly string[];
 }
 
@@ -368,6 +372,7 @@ export interface CheckOptions {
 
 export interface StageSceneMeta {
   readonly name: string;
+  readonly description?: string;
   readonly layout?: StageLayout;
   readonly controls: ControlSchema;
   readonly url: string;
@@ -377,6 +382,7 @@ export interface StageListEntry {
   readonly id: string;
   readonly file: string;
   readonly title: string;
+  readonly description?: string;
   readonly layout: StageLayout;
   readonly scenes: readonly StageSceneMeta[];
 }

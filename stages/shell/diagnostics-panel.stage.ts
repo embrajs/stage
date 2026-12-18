@@ -35,7 +35,19 @@ function makeDiagnosticsStatus(opts: {
             disposed: false,
             size: 2,
             createdAt: "Error\n    at scope (scope.ts:22:10)",
-            children: [],
+            children:
+              i === 0
+                ? [
+                    {
+                      kind: "scope" as const,
+                      name: "ChildListenerScope",
+                      disposed: false,
+                      size: 1,
+                      createdAt: "Error\n    at listen (events.ts:18:5)",
+                      children: [],
+                    },
+                  ]
+                : [],
           }))
         : [],
   };
@@ -43,77 +55,85 @@ function makeDiagnosticsStatus(opts: {
 
 export default defineStage({
   title: "Shell/DiagnosticsPanel",
+  description:
+    "Inspector diagnostics block showing mount/unmount toggle, runtime error stack traces, and LeakTracker scope trees.",
   layout: "centered",
   scenes: {
-    Overview: () =>
-      view((s) => {
-        const noop = () => {};
-        return s.h(
-          "div",
-          {
-            style: {
-              display: "grid",
-              gridTemplateColumns: "repeat(2, minmax(260px, 320px))",
-              gap: "16px",
-              alignItems: "start",
+    Overview: {
+      description:
+        "2×2 matrix at real 268px inspector width: healthy mounted, runtime error stack, dark nested scope leak, and React not-applicable mode.",
+      render: () =>
+        view((s) => {
+          const noop = () => {};
+          return s.h(
+            "div",
+            {
+              style: {
+                display: "grid",
+                gridTemplateColumns: "repeat(2, 268px)",
+                gap: "16px",
+                alignItems: "start",
+              },
             },
-          },
-          s.h(
-            ShellPreview({ theme: "light" }, () =>
-              view((vs) =>
-                vs.h(
-                  DiagnosticsPanel({
-                    status$: vs.use(
-                      writable(makeDiagnosticsStatus({ mounted: true, errors: 0, leaks: 0, tracking: "active" })),
-                    ),
-                    onToggleMount: noop,
-                  }),
+            s.h(
+              ShellPreview({ theme: "light", width: "268px" }, () =>
+                view((vs) =>
+                  vs.h(
+                    DiagnosticsPanel({
+                      status$: vs.use(
+                        writable(makeDiagnosticsStatus({ mounted: true, errors: 0, leaks: 0, tracking: "active" })),
+                      ),
+                      onToggleMount: noop,
+                    }),
+                  ),
                 ),
               ),
             ),
-          ),
-          s.h(
-            ShellPreview({ theme: "light" }, () =>
-              view((vs) =>
-                vs.h(
-                  DiagnosticsPanel({
-                    status$: vs.use(writable(makeDiagnosticsStatus({ errors: 1, leaks: 0, tracking: "active" }))),
-                    onToggleMount: noop,
-                  }),
+            s.h(
+              ShellPreview({ theme: "light", width: "268px" }, () =>
+                view((vs) =>
+                  vs.h(
+                    DiagnosticsPanel({
+                      status$: vs.use(writable(makeDiagnosticsStatus({ errors: 1, leaks: 0, tracking: "active" }))),
+                      onToggleMount: noop,
+                    }),
+                  ),
                 ),
               ),
             ),
-          ),
-          s.h(
-            ShellPreview({ theme: "dark" }, () =>
-              view((vs) =>
-                vs.h(
-                  DiagnosticsPanel({
-                    status$: vs.use(writable(makeDiagnosticsStatus({ errors: 0, leaks: 1, tracking: "active" }))),
-                    onToggleMount: noop,
-                  }),
+            s.h(
+              ShellPreview({ theme: "dark", width: "268px" }, () =>
+                view((vs) =>
+                  vs.h(
+                    DiagnosticsPanel({
+                      status$: vs.use(writable(makeDiagnosticsStatus({ errors: 0, leaks: 1, tracking: "active" }))),
+                      onToggleMount: noop,
+                    }),
+                  ),
                 ),
               ),
             ),
-          ),
-          s.h(
-            ShellPreview({ theme: "dark" }, () =>
-              view((vs) =>
-                vs.h(
-                  DiagnosticsPanel({
-                    status$: vs.use(
-                      writable(makeDiagnosticsStatus({ errors: 0, leaks: 0, tracking: "not-applicable" })),
-                    ),
-                    onToggleMount: noop,
-                  }),
+            s.h(
+              ShellPreview({ theme: "dark", width: "268px" }, () =>
+                view((vs) =>
+                  vs.h(
+                    DiagnosticsPanel({
+                      status$: vs.use(
+                        writable(makeDiagnosticsStatus({ errors: 0, leaks: 0, tracking: "not-applicable" })),
+                      ),
+                      onToggleMount: noop,
+                    }),
+                  ),
                 ),
               ),
             ),
-          ),
-        );
-      }),
+          );
+        }),
+    },
 
     Playground: {
+      description:
+        "Toggle mount/unmount icon or adjust errorCount, leakCount, and tracking mode to test live state transitions.",
       controls: {
         mounted: ctrl.bool(false),
         errorCount: ctrl.number(1, { min: 0, max: 3, step: 1 }),
@@ -121,7 +141,7 @@ export default defineStage({
         tracking: ctrl.select(["active", "inactive", "not-applicable"] as const, "active"),
       },
       render: (controls, ctx) =>
-        ShellPreview({ theme: resolvePreviewTheme(ctx), width: "300px" }, () =>
+        ShellPreview({ theme: resolvePreviewTheme(ctx), width: "268px" }, () =>
           view((vs) => {
             const status$ = derived(
               [controls.mounted, controls.errorCount, controls.leakCount, controls.tracking],

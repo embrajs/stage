@@ -44,8 +44,8 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
 
     const shellReport = await fetchCheckReport(page, `${baseUrl}?check=1&stage=shell/`);
     assert.equal(shellReport.ok, true);
-    assert.equal(shellReport.matched, 8);
-    assert.equal(shellReport.passed, 8);
+    assert.equal(shellReport.matched, 13);
+    assert.equal(shellReport.passed, 13);
     assert.equal(shellReport.scenes[0].leakTracking, "active");
     assert.equal(shellReport.scenes[0].leakCount, 0);
 
@@ -303,12 +303,72 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     });
     await frame.locator(".shell-preview").waitFor({ state: "visible" });
     assert.equal(await frame.locator(".shell-preview").getAttribute("data-shell-theme"), "dark");
+    // Scene description renders at top of Inspector; Stage description opens via @embra/ui Tooltip inside ShadowRoot
+    await page.waitForFunction(() =>
+      Boolean(document.getElementById("app")?.shadowRoot?.querySelector(".scene-desc")?.textContent),
+    );
+    const sceneDesc = await page.evaluate(
+      () => document.getElementById("app")?.shadowRoot?.querySelector(".scene-desc")?.textContent,
+    );
+    assert(sceneDesc?.includes("Interactive sidebar"), `Unexpected scene description: ${sceneDesc}`);
+    await page.getByRole("button", { name: "Sidebar description" }).click();
+    await page.waitForFunction(() =>
+      Boolean(document.getElementById("app")?.shadowRoot?.querySelector(".stage-info-tooltip")),
+    );
+    const stageDesc = await page.evaluate(
+      () => document.getElementById("app")?.shadowRoot?.querySelector(".stage-info-desc")?.textContent,
+    );
+    assert(stageDesc?.includes("Navigation rail"), `Unexpected stage description: ${stageDesc}`);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("app")?.shadowRoot?.querySelector(".stage-info-tooltip"));
+    // __EMBRA_STAGE__.list() exposes stage & scene descriptions for AI agents
+    const listed = await page.evaluate(() => window.__EMBRA_STAGE__?.list());
+    const sidebarEntry = listed?.stages.find((st) => st.id === "shell/sidebar");
+    assert(sidebarEntry?.description?.includes("Navigation rail"));
+    assert(sidebarEntry?.scenes.find((sc) => sc.name === "Playground")?.description?.includes("Interactive sidebar"));
     await page.locator('select[aria-label="Theme"]').selectOption("auto");
     await page.waitForFunction(() => !new URL(window.location.href).searchParams.has("g.theme"));
     assert.equal(await frame.locator(".shell-preview").getAttribute("data-shell-theme"), "light");
     await page.emulateMedia({ colorScheme: "dark" });
     await frame.locator('.shell-preview[data-shell-theme="dark"]').waitFor({ state: "visible" });
     await page.emulateMedia({ colorScheme: "light" });
+
+    // Self-hosted Shell/SceneNotes: short & exact-5-line notes stay clean, >5-line notes clamp and toggle live
+    await page.goto(`${baseUrl}?stage=shell%2Fscene-notes&scene=Playground`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() =>
+      Boolean(document.getElementById("app")?.shadowRoot?.querySelector(".scene-desc-toggle")),
+    );
+    const inspectorClampedH = await page.evaluate(
+      () => document.getElementById("app")?.shadowRoot?.querySelector(".scene-desc")?.clientHeight ?? 0,
+    );
+    assert.equal(inspectorClampedH, 90);
+    await page.getByRole("button", { name: "Show more" }).click();
+    const inspectorExpandedH = await page.evaluate(
+      () => document.getElementById("app")?.shadowRoot?.querySelector(".scene-desc")?.clientHeight ?? 0,
+    );
+    assert(inspectorExpandedH > 90, `Expected expanded height > 90, got ${inspectorExpandedH}`);
+    await page.getByRole("button", { name: "Show less" }).click();
+    assert.equal(
+      await page.evaluate(
+        () => document.getElementById("app")?.shadowRoot?.querySelector(".scene-desc")?.clientHeight ?? 0,
+      ),
+      90,
+    );
+    // Switching to short Overview scene hides Show more toggle cleanly
+    await page.getByRole("button", { name: "Overview" }).click();
+    await page.waitForFunction(() => !document.getElementById("app")?.shadowRoot?.querySelector(".scene-desc-toggle"));
+    // Verify Overview 2x2 matrix inside canvas: cards 0 & 1 (short + exact 5 lines) have no toggle, cards 2 & 3 do
+    await frame.locator(".scene-desc").nth(3).waitFor({ state: "visible" });
+    const overviewToggles = await frame
+      .locator(".scene-notes")
+      .evaluateAll((els) => els.map((el) => Boolean(el.querySelector(".scene-desc-toggle"))));
+    assert.deepEqual(overviewToggles, [false, false, true, true]);
+
+    // Self-hosted Shell/Toolbar viewport-driven scenes: CompactViewport (580px) & OverflowViewport (440px)
+    await page.goto(`${baseUrl}?stage=shell%2Ftoolbar&scene=CompactViewport`, { waitUntil: "domcontentloaded" });
+    await frame.locator('select[aria-label="Viewport"]').waitFor({ state: "visible" });
+    await page.goto(`${baseUrl}?stage=shell%2Ftoolbar&scene=OverflowViewport`, { waitUntil: "domcontentloaded" });
+    await frame.locator('button[aria-label="More tools"]:not([hidden])').waitFor({ state: "visible" });
 
     // 4. Viewport @media consistency (375px Shell iframe vs resized standalone Canvas)
     await page.goto(`${baseUrl}?stage=dom-demo&scene=Playground`, { waitUntil: "domcontentloaded" });

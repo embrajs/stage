@@ -930,8 +930,12 @@ describe("shell UI & createStageApp", () => {
         "./stages/atoms/icon.stage.ts": async () => ({ default: {} }),
       },
       manifest: {
-        "primitives/sash": { title: "Primitives/Sash", scenes: ["Overview"] },
-        "primitives/grid": { title: "Primitives/Grid", scenes: ["Overview"] },
+        "primitives/sash": {
+          title: "Primitives/Sash",
+          description: "Draggable hairline resize divider.",
+          scenes: ["Overview"],
+        },
+        "primitives/grid": { title: "Primitives/Grid", description: "   ", scenes: ["Overview"] },
         "atoms/icon": { title: "Design/Atoms/Icon", scenes: ["Overview"] },
       },
     }).mount(full.target, full.win)) as StageGlobalApi & { dispose(): void };
@@ -943,15 +947,38 @@ describe("shell UI & createStageApp", () => {
     const stageLabels = Array.from(fullShadow.querySelectorAll(".tree-stage-btn")).map((b) => b.textContent);
     expect(stageLabels).toEqual(["Icon", "Grid", "Sash"]);
     expect(full.doc.querySelectorAll('iframe[data-stage-runner="true"]')).toHaveLength(0);
+    // Only stages with a non-empty description render the info tooltip button
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const infoBtns = Array.from(fullShadow.querySelectorAll<HTMLButtonElement>(".tree-stage-info"));
+    expect(infoBtns).toHaveLength(1);
+    expect(infoBtns[0].getAttribute("aria-label")).toBe("Sash description");
+    expect(infoBtns[0].getAttribute("data-open")).toBe("false");
+    infoBtns[0].click();
+    flush();
+    expect(infoBtns[0].getAttribute("data-open")).toBe("true");
+    const tooltipEl = fullShadow.querySelector(".stage-info-tooltip");
+    expect(tooltipEl?.querySelector(".stage-info-desc")?.textContent).toBe("Draggable hairline resize divider.");
     fullApi.dispose();
+    vi.unstubAllGlobals();
+    expect(full.target.getAttribute("data-shell-theme")).toBeNull();
 
-    // Root-level stage search falls back to stage ID as path
+    // Root-level stage search falls back to stage ID as path, and description-only manifest entry is accepted
     const rootOnly = createShellWindow();
     const rootOnlyApi = (await createStageApp({
       root: "stages",
       stages: { "./stages/solo.stage.ts": async () => ({ default: {} }) },
-      manifest: { solo: { title: "Solo", scenes: ["Overview"] } },
+      manifest: { solo: { description: "Standalone description" } },
     }).mount(rootOnly.target, rootOnly.win)) as StageGlobalApi & { dispose(): void };
+    expect(rootOnly.target.shadowRoot?.querySelector(".tree-stage-info")?.getAttribute("aria-label")).toBe(
+      "solo description",
+    );
     const rootSearchInput = rootOnly.target.shadowRoot?.querySelector(
       'input[aria-label="Filter stages"]',
     ) as HTMLInputElement;
@@ -978,6 +1005,7 @@ describe("shell UI & createStageApp", () => {
 
     const bgShadow = bg.target.shadowRoot;
     if (!bgShadow) throw new Error("Expected bg shadowRoot");
+    expect(bgShadow.querySelector(".scene-notes")).toBeNull();
     const mainIframe = bgShadow.querySelector("iframe.canvas-frame") as HTMLIFrameElement;
     const mainFrameId = new URL(mainIframe.getAttribute("src") ?? "").searchParams.get("frame") ?? "";
     const noopHandle: CanvasHostHandle = {
@@ -1003,18 +1031,25 @@ describe("shell UI & createStageApp", () => {
       ?.onCanvasReady(
         {
           title: "Components/LiveButton",
+          description: "Live button component.",
           layout: "centered",
-          scenes: [{ name: "Live", controls: {} }],
+          scenes: [
+            { name: "Live", description: "Verifies disabled and hover focus rings.", controls: {} },
+            { name: "Secondary", description: "Verifies compact layout.", controls: {} },
+            { name: "Plain", controls: {} },
+          ],
           activeScene: "Live",
           controls: {},
         },
         noopHandle,
       );
+    flush();
+    expect(bgShadow.querySelector(".scene-desc")?.textContent).toBe("Verifies disabled and hover focus rings.");
 
-    for (const [id, title] of [
-      ["button", "Components/StaleButton"],
-      ["primitives/alpha", ""],
-      ["primitives/sash", "Primitives/Sash"],
+    for (const [id, title, description, sceneDescription] of [
+      ["button", "Components/StaleButton", undefined, undefined],
+      ["primitives/alpha", "", undefined, undefined],
+      ["primitives/sash", "Primitives/Sash", "Resize divider.", "Vertical drag case."],
     ] as const) {
       await vi.waitFor(() => {
         const runners = bg.doc.querySelectorAll('iframe[data-stage-runner="true"]');
@@ -1030,8 +1065,11 @@ describe("shell UI & createStageApp", () => {
               id,
               file: `./stages/${id}.stage.ts`,
               title,
+              ...(description ? { description } : {}),
               layout: "centered",
-              scenes: [{ name: "Overview", controls: {} }],
+              scenes: [
+                { name: "Overview", ...(sceneDescription ? { description: sceneDescription } : {}), controls: {} },
+              ],
             },
           ],
           fileErrors: [],
@@ -1045,8 +1083,111 @@ describe("shell UI & createStageApp", () => {
         "Components",
         "Primitives",
       ]);
+      expect(bgShadow.querySelectorAll(".tree-stage-info")).toHaveLength(2);
     });
+    expect(bgShadow.querySelector(".scene-desc-toggle")).toBeNull();
     bgApi.dispose();
+
+    // Long scene description (> 5 lines) reveals Show more / Show less toggle and resets on scene switch
+    const roCallbacks: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        readonly cb: ResizeObserverCallback;
+        constructor(cb: ResizeObserverCallback) {
+          this.cb = cb;
+          roCallbacks.push(cb);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const pendingRafs: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
+      pendingRafs.push(cb);
+      return pendingRafs.length;
+    });
+    const cafSpy = vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
+    try {
+      const longWin = createShellWindow();
+      const longApi = (await createStageApp({
+        root: "stages",
+        stages: { "./stages/long.stage.ts": async () => ({ default: {} }) },
+        manifest: { long: { title: "Long", scenes: ["LongNotes", "ShortNotes"] } },
+      }).mount(longWin.target, longWin.win)) as StageGlobalApi & { dispose(): void };
+      const longShadow = longWin.target.shadowRoot;
+      if (!longShadow) throw new Error("Expected long shadowRoot");
+      const longFrame = longShadow.querySelector("iframe.canvas-frame") as HTMLIFrameElement;
+      const longFrameId = new URL(longFrame.getAttribute("src") ?? "").searchParams.get("frame") ?? "";
+      await getBridgeMap(longWin.win)
+        .get(longFrameId)
+        ?.onCanvasReady(
+          {
+            title: "Long",
+            layout: "centered",
+            scenes: [
+              { name: "LongNotes", description: "Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6", controls: {} },
+              { name: "ShortNotes", description: "One line.", controls: {} },
+            ],
+            activeScene: "LongNotes",
+            controls: {},
+          },
+          noopHandle,
+        );
+      flush();
+
+      const descEl = longShadow.querySelector(".scene-desc") as HTMLParagraphElement;
+      let mockScrollH = 160;
+      let mockClientH = 90;
+      Object.defineProperty(descEl, "scrollHeight", { get: () => mockScrollH, configurable: true });
+      Object.defineProperty(descEl, "clientHeight", { get: () => mockClientH, configurable: true });
+
+      // Flush scheduled rAF -> detects >5-line overflow and shows toggle
+      for (const cb of pendingRafs.splice(0)) cb(0);
+      flush();
+      const toggleBtn = longShadow.querySelector(".scene-desc-toggle") as HTMLButtonElement;
+      expect(toggleBtn.textContent).toBe("Show more");
+      expect(toggleBtn.getAttribute("aria-expanded")).toBe("false");
+      expect(descEl.getAttribute("data-expanded")).toBe("false");
+
+      // Expand -> ResizeObserver while expanded must keep toggle open
+      toggleBtn.click();
+      flush();
+      expect(toggleBtn.textContent).toBe("Show less");
+      expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
+      expect(descEl.getAttribute("data-expanded")).toBe("true");
+      roCallbacks[roCallbacks.length - 1]?.([], {} as ResizeObserver);
+      flush();
+      expect(descEl.getAttribute("data-expanded")).toBe("true");
+
+      // Collapse schedules measurement; switching to ShortNotes coalesces duplicate rAF
+      toggleBtn.click();
+      flush();
+      expect(descEl.getAttribute("data-expanded")).toBe("false");
+      const shortSceneBtn = Array.from(longShadow.querySelectorAll<HTMLButtonElement>(".tree-scene-btn")).find(
+        (b) => b.textContent === "ShortNotes",
+      );
+      shortSceneBtn?.click();
+      flush();
+      mockScrollH = 18;
+      mockClientH = 18;
+      for (const cb of pendingRafs.splice(0)) cb(0);
+      flush();
+      expect(longShadow.querySelector(".scene-desc-toggle")).toBeNull();
+      // Switching back schedules another rAF; disposing before it fires cancels it cleanly
+      const longSceneBtn = Array.from(longShadow.querySelectorAll<HTMLButtonElement>(".tree-scene-btn")).find(
+        (b) => b.textContent === "LongNotes",
+      );
+      longSceneBtn?.click();
+      flush();
+      longApi.dispose();
+      expect(cafSpy).toHaveBeenCalled();
+    } finally {
+      rafSpy.mockRestore();
+      cafSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
 
     const cancelled = createShellWindow();
     const cancelledApi = (await createStageApp({

@@ -5,7 +5,7 @@
 ## Scene Signatures
 
 - **Shorthand function** (no `controls`): `SceneName: (ctx) => MountTarget` — receives `(ctx)` directly (not `(_, ctx)`).
-- **Scene object**: `{ controls?, layout?, viewport?, globals?, render: (controls, ctx) => MountTarget }` — `controls` are `@embra/reactivity` `Writable<T>` signals; `ctx.globals$` (`Readable<StageGlobals>`) and `ctx.colorScheme$` (`Readable<"light" | "dark">`) are reactive.
+- **Scene object**: `{ description?, controls?, layout?, viewport?, globals?, render: (controls, ctx) => MountTarget }` — `controls` are `@embra/reactivity` `Writable<T>` signals; `ctx.globals$` (`Readable<StageGlobals>`) and `ctx.colorScheme$` (`Readable<"light" | "dark">`) are reactive.
 
 ## Idiomatic `@embra/dom` Stage
 
@@ -44,7 +44,7 @@ export default defineStage({
 
 ## Stage & Scene Overrides + Reactive `ctx`
 
-Override `layout`, `viewport`, or `globals` on a stage or scene only when that component genuinely requires a different environment. Pass pure `derived()` signals directly without wrapping in a redundant `view()` or `s.use()` (they auto-disconnect when unobserved):
+Override `layout`, `viewport`, or `globals` on a stage or scene only when that component genuinely requires a different environment. Add optional `description` on a stage to record component design intent (shown on demand via the sidebar info tooltip and exposed in `list()`) or on a scene for targeted edge-case notes (shown at the top of the Inspector). Pass pure `derived()` signals directly without wrapping in a redundant `view()` or `s.use()` (they auto-disconnect when unobserved):
 
 ```ts
 // stages/shell/header.stage.ts
@@ -128,6 +128,8 @@ export const defineStage = createDefineStage(customRenderer);
 ## Common Mistakes
 
 - `❌` `MobileShell: (_, ctx) => ...` on a shorthand scene -> `✅` `MobileShell: (ctx) => ...` (shorthand receives `ctx` directly).
+- `❌` `render: (ctx) => ...` on a scene object without `controls` -> `✅` scene objects always receive `(controls, ctx)` (`render: (_controls, ctx) => ...`).
+- `❌` Faking `width` or `theme` controls inside `Playground` -> `✅` use scene `viewport` overrides + `width: "100%"` + canvas resize handle, and consume `ctx.globals$` / `ctx.colorScheme$`.
 - `❌` `s.h("div", Button(...))` inside `view()` -> `✅` `s.h("div", s.h(Button(...)))` (always adopt child `View`s).
 - `❌` Subscribing to `controls` on a plain `HTMLElement` and returning the raw node -> `✅` return `{ el, dispose }` so subscriptions tear down cleanly on unmount.
 - `❌` Repeating `layout: "centered"` or base CSS imports in every stage -> `✅` configure once in `stages/main.ts`.

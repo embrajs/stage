@@ -82,6 +82,8 @@ export const SHELL_STYLES = `
 :host {
   all: initial;
   display: block;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
 
   /* Radix 4px Spacing Scale */
   --space-1: 4px;
@@ -383,9 +385,26 @@ ${STAGE_ICON_STYLES}
   margin: 1px 0;
 }
 
-.tree-stage-btn {
-  width: 100%;
+.tree-stage-row {
+  display: flex;
+  align-items: center;
   height: 28px;
+  border-radius: var(--radius-sm);
+  transition: background-color 100ms ease;
+}
+
+.tree-stage-row:hover {
+  background: var(--st-fill);
+}
+
+.tree-stage-row[data-active="true"][data-open="false"] {
+  background: var(--st-fill-hover);
+}
+
+.tree-stage-btn {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -401,11 +420,10 @@ ${STAGE_ICON_STYLES}
   letter-spacing: -0.01em;
   text-align: left;
   cursor: pointer;
-  transition: background-color 100ms ease, color 100ms ease;
+  transition: color 100ms ease;
 }
 
-.tree-stage-btn:hover {
-  background: var(--st-fill);
+.tree-stage-row:hover .tree-stage-btn {
   color: var(--st-text);
 }
 
@@ -414,8 +432,43 @@ ${STAGE_ICON_STYLES}
   font-weight: 550;
 }
 
-.tree-stage-btn[data-active="true"][data-open="false"] {
+.tree-stage-info {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--st-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 100ms ease, background-color 100ms ease, color 100ms ease;
+}
+
+.tree-stage-info .st-icon {
+  font-size: 12px;
+}
+
+.tree-stage-row[data-active="true"] .tree-stage-info {
+  opacity: 0.45;
+}
+
+.tree-stage-row:hover .tree-stage-info,
+.tree-stage-row:focus-within .tree-stage-info {
+  opacity: 0.65;
+}
+
+.tree-stage-info:hover,
+.tree-stage-info:focus-visible,
+.tree-stage-info[data-open="true"] {
+  opacity: 1;
   background: var(--st-fill-hover);
+  color: var(--st-text);
 }
 
 .tree-stage-chevron {
@@ -435,7 +488,7 @@ ${STAGE_ICON_STYLES}
   color: var(--gray-9);
 }
 
-.tree-stage-btn:hover .tree-stage-chevron {
+.tree-stage-row:hover .tree-stage-chevron {
   color: var(--st-text-muted);
 }
 
@@ -447,7 +500,7 @@ ${STAGE_ICON_STYLES}
   transition: color 100ms ease;
 }
 
-.tree-stage-btn:hover .tree-stage-icon {
+.tree-stage-row:hover .tree-stage-icon {
   color: var(--st-text-secondary);
 }
 
@@ -461,6 +514,81 @@ ${STAGE_ICON_STYLES}
   white-space: nowrap;
   min-width: 0;
   flex: 1;
+}
+
+/* Stage description tooltip (@embra/ui Tooltip) */
+.embra-overlay.stage-info-tooltip {
+  padding: 8px 11px;
+  width: max-content;
+  max-width: min(280px, var(--embra-overlay-max-width, 280px));
+  background: var(--st-menu-bg);
+  color: var(--st-text);
+  border: 1px solid var(--st-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--st-menu-shadow);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 12px;
+  line-height: 18px;
+  overflow: visible;
+}
+
+.embra-overlay.stage-info-tooltip .embra-tooltip-body {
+  position: relative;
+  z-index: 1;
+}
+
+.embra-overlay.stage-info-tooltip .embra-tooltip-arrow {
+  position: absolute;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  background: var(--st-menu-bg);
+  border: 1px solid var(--st-border);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.embra-overlay.stage-info-tooltip[data-side="top"] .embra-tooltip-arrow {
+  bottom: -1px;
+  left: clamp(min(14px, 50%), calc(var(--embra-arrow-offset, 50%) - 1px), max(50%, calc(100% - 14px)));
+  transform: translate(-50%, 50%) rotate(45deg);
+  border-top: none;
+  border-left: none;
+}
+
+.embra-overlay.stage-info-tooltip[data-side="bottom"] .embra-tooltip-arrow {
+  top: -1px;
+  left: clamp(min(14px, 50%), calc(var(--embra-arrow-offset, 50%) - 1px), max(50%, calc(100% - 14px)));
+  transform: translate(-50%, -50%) rotate(45deg);
+  border-bottom: none;
+  border-right: none;
+}
+
+.embra-overlay.stage-info-tooltip[data-side="left"] .embra-tooltip-arrow {
+  right: -1px;
+  top: clamp(min(14px, 50%), calc(var(--embra-arrow-offset, 50%) - 1px), max(50%, calc(100% - 14px)));
+  transform: translate(50%, -50%) rotate(45deg);
+  border-bottom: none;
+  border-left: none;
+}
+
+.embra-overlay.stage-info-tooltip[data-side="right"] .embra-tooltip-arrow {
+  left: -1px;
+  top: clamp(min(14px, 50%), calc(var(--embra-arrow-offset, 50%) - 1px), max(50%, calc(100% - 14px)));
+  transform: translate(-50%, -50%) rotate(45deg);
+  border-top: none;
+  border-right: none;
+}
+
+.stage-info-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--st-text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: min(320px, var(--embra-overlay-max-height, 320px));
+  overflow-y: auto;
 }
 
 .tree-scenes {
@@ -1228,6 +1356,45 @@ ${STAGE_ICON_STYLES}
 
 .panel-section:last-child {
   border-bottom: 0;
+}
+
+.scene-desc {
+  margin: 0;
+  color: var(--st-text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  overflow: hidden;
+}
+
+.scene-desc[data-expanded="true"] {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  overflow: visible;
+}
+
+.scene-desc-toggle {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--st-text-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 100ms ease;
+}
+
+.scene-desc-toggle:hover {
+  color: var(--st-text);
 }
 
 .panel-header {

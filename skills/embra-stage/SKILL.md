@@ -24,7 +24,8 @@ For exact TypeScript signatures and JSDoc, read `node_modules/@embra/stage/dist/
 - **4-level config cascade**: `Global (createStageApp)` -> `Stage (defineStage)` -> `Scene` -> `URL / Interactive`. Put shared `layout`, `viewport`, `setup`, `toolbar`, and React wrappers once in `stages/main.ts` (or `stages/define-stage.tsx`) — never repeat them per stage.
 - **Lazy stage discovery**: Keep `import.meta.glob("./**/*.stage.ts")` (or `.{ts,tsx}`) lazy (without `{ eager: true }`) so Shell windows never import or execute component code.
 - **Three URL modes on the same page**: `/` (Shell workbench in ShadowRoot), `?canvas=1` (isolated scene in real document viewport), `?check=1` (sequential check runner writing `#stage-report[data-stage-check="done"]`).
-- **Focused scene discipline**: Cover 3 categories per component — `Overview` (compact matrix of live states/variants for visual QA), `Playground` (interactive `controls`), and targeted edge-case scenes only when warranted (long text, resize, empty/error states).
+- **Focused scene discipline & real boundaries**: When adding or changing a component, add or update its `*.stage.{ts,tsx}` with concise `description` metadata (stage = component design intent; scene = edge-case/verification notes) covering 3 tiers — `Overview` (compact matrix of live states/variants for visual QA), `Playground` (interactive `controls`), and targeted edge-case scenes (empty, boundary/truncation thresholds, long/unbreakable text, error/nested states, dark/light, and narrow/compact `viewport` breakpoints).
+- **Use real workbench capabilities**: Drive responsive layouts via scene `viewport` overrides (e.g. `viewport: 580`, `{ width: 300, height: 480 }`) + `width: "100%"` + canvas drag-resize instead of fake `width` sliders; inherit themes from `ctx.globals$` / `ctx.colorScheme$` instead of duplicate `theme` controls; include `stages/` in `tsconfig.json` so stage files stay strictly type-checked.
 
 ## Controls (`ctrl`)
 

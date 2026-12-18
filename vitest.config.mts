@@ -7,6 +7,7 @@ const root = fileURLToPath(new URL("./", import.meta.url));
 export default defineConfig({
   plugins: [stageIconsVitePlugin(root)],
   resolve: {
+    dedupe: ["@embra/disposable", "@embra/dom", "@embra/reactivity"],
     alias: [
       {
         find: "@embra/stage/tools",

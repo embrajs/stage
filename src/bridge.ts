@@ -6,9 +6,11 @@ export interface DiscoveredStageMeta {
   readonly id: string;
   readonly file: string;
   readonly title: string;
+  readonly description?: string;
   readonly layout: StageLayout;
   readonly scenes: readonly {
     readonly name: string;
+    readonly description?: string;
     readonly layout?: StageLayout;
     readonly controls: ControlSchema;
   }[];
@@ -26,6 +28,7 @@ export interface DiscoveryPayload {
 
 export interface CanvasSceneSchemaPayload {
   readonly title: string;
+  readonly description?: string;
   readonly layout: StageLayout;
   readonly stageGlobals?: Readonly<Record<string, unknown>>;
   readonly sceneGlobals?: Readonly<Record<string, unknown>>;
@@ -33,6 +36,7 @@ export interface CanvasSceneSchemaPayload {
   readonly sceneViewport?: ViewportConfig;
   readonly scenes: readonly {
     readonly name: string;
+    readonly description?: string;
     readonly layout?: StageLayout;
     readonly controls: ControlSchema;
   }[];

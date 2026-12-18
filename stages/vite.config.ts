@@ -3,13 +3,21 @@ import { defineConfig } from "vite";
 import { stageIconsVitePlugin } from "../scripts/stage-icons.ts";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
+const embraRoot = fileURLToPath(new URL("../../", import.meta.url));
+const dedupe = ["@embra/disposable", "@embra/dom", "@embra/reactivity"];
 
 export default defineConfig(({ command }) => ({
   plugins: [stageIconsVitePlugin(repoRoot)],
+  server: {
+    fs: {
+      allow: [repoRoot, embraRoot],
+    },
+  },
   ...(command === "serve"
     ? {
         define: { __DEV__: "true" },
         resolve: {
+          dedupe,
           alias: [
             {
               find: "@embra/stage/tools",
@@ -23,7 +31,11 @@ export default defineConfig(({ command }) => ({
           ],
         },
       }
-    : {}),
+    : {
+        resolve: {
+          dedupe,
+        },
+      }),
   build: {
     outDir: "../dist-stage",
     emptyOutDir: true,

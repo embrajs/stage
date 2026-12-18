@@ -1,7 +1,8 @@
 import { ctrl, defineStage } from "@embra/stage/react";
 
 export default defineStage({
-  title: "Components/ReactCard",
+  title: "Demo/ReactCard",
+  description: 'React renderer demo running in "args" mode with reactive controls and leakTracking: "not-applicable".',
   layout: "centered",
   scenes: {
     Overview: () => (
@@ -11,6 +12,7 @@ export default defineStage({
       </div>
     ),
     Playground: {
+      description: "Clicking the button updates the count control bidirectionally from inside React.",
       controls: {
         label: ctrl.text("React Save"),
         count: ctrl.number(0, { min: 0, max: 50, step: 1 }),

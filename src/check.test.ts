@@ -78,9 +78,14 @@ describe("check runner & discovery", () => {
                 id: "good",
                 file: "./stages/good.stage.ts",
                 title: "Good",
+                description: "Well-behaved demo component.",
                 layout: "padded",
                 scenes: [
-                  { name: "PassDom", controls: { label: ctrl.text("Hi") } },
+                  {
+                    name: "PassDom",
+                    description: "Checks reactive label binding.",
+                    controls: { label: ctrl.text("Hi") },
+                  },
                   { name: "PassReact", controls: {} },
                   { name: "LeakDom", controls: {} },
                   { name: "ErrorDom", controls: {} },
@@ -241,6 +246,11 @@ describe("check runner & discovery", () => {
     const emptyReport = await runCheck(options, { stage: "good", filter: "NoSuchScene" }, hostWin);
     expect(emptyReport.ok).toBe(false);
     expect(emptyReport.matched).toBe(0);
+
+    const listed = await discoverStages(options, "good", undefined, 50, hostWin);
+    expect(listed.stages[0].description).toBe("Well-behaved demo component.");
+    expect(listed.stages[0].scenes[0].description).toBe("Checks reactive label binding.");
+    expect(listed.stages[0].scenes[1].description).toBeUndefined();
   });
 
   it("writes #stage-report in check mode and handles scene iframe load error", async () => {

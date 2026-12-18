@@ -244,7 +244,7 @@ All control keys are strictly whitelisted against the active scene schema; non-d
 
 ## Stage & Scene Overrides
 
-Most stages should only specify `title`, `scenes`, and `controls`. Override global defaults on a specific stage or scene only when that component genuinely requires a different environment:
+Most stages should only specify `title`, `scenes`, and `controls` (plus optional `description` for component design intent on the stage or scene-specific notes on a scene). Override global defaults on a specific stage or scene only when that component genuinely requires a different environment:
 
 ```ts
 import { derived } from "@embra/reactivity";
@@ -271,7 +271,7 @@ export default defineStage({
 });
 ```
 
-Shorthand scene functions receive `(ctx)` directly (`ctx.globals$` and `ctx.colorScheme$` are reactive `Readable` values), while scene objects pass `(controls, ctx)` in DOM stages (`(args, controls, ctx)` in React stages).
+Shorthand scene functions receive `(ctx)` directly (`ctx.globals$` and `ctx.colorScheme$` are reactive `Readable` values), while scene objects pass `(controls, ctx)` in DOM stages (`(args, controls, ctx)` in React stages). Optional `description` strings are also exposed through `window.__EMBRA_STAGE__.list()` for AI agents—stage descriptions appear on demand via the sidebar info tooltip, and scene descriptions render at the top of the Inspector when present.
 
 ## React (`@embra/stage/react`)
 

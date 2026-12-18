@@ -6,33 +6,84 @@ import type { ShellTheme, ShellThemeMode, StageMetaState } from "../../src/shell
 import type { NormalizedStageEntry } from "../../src/url";
 import { resolvePreviewTheme, ShellPreview } from "./preview-host.view";
 
-const SAMPLE_ENTRIES: readonly NormalizedStageEntry[] = [
-  { id: "button", file: "./stages/button.stage.ts", loader: async () => ({ default: {} }) },
-  { id: "primitives/sash", file: "./stages/primitives/sash.stage.ts", loader: async () => ({ default: {} }) },
-  { id: "primitives/grid", file: "./stages/primitives/grid.stage.ts", loader: async () => ({ default: {} }) },
-  { id: "shell/sidebar", file: "./stages/shell/sidebar.stage.ts", loader: async () => ({ default: {} }) },
-  { id: "shell/toolbar", file: "./stages/shell/toolbar.stage.ts", loader: async () => ({ default: {} }) },
-];
+const STAGE_IDS = [
+  "button",
+  "design/atoms/icon",
+  "primitives/sash",
+  "primitives/grid",
+  "shell/sidebar",
+  "shell/toolbar",
+] as const;
+
+type SampleStageId = (typeof STAGE_IDS)[number];
+
+const SAMPLE_ENTRIES: readonly NormalizedStageEntry[] = STAGE_IDS.map((id) => ({
+  id,
+  file: `./stages/${id}.stage.ts`,
+  loader: async () => ({ default: {} }),
+}));
 
 const SAMPLE_META = new Map<string, StageMetaState>([
-  ["button", { title: "Components/Button", scenes: ["Overview", "Playground", "Disabled"] }],
-  ["primitives/sash", { title: "Primitives/Sash", scenes: ["Overview", "Playground"] }],
+  [
+    "button",
+    {
+      title: "Components/Button",
+      description: "Primary interactive trigger supporting size, disabled, and loading states.",
+      scenes: ["Overview", "Playground", "Disabled"],
+    },
+  ],
+  [
+    "design/atoms/icon",
+    {
+      title: "Design/Atoms/Icon",
+      description: "Monochrome CSS mask icon primitive aligned to the 14px baseline.",
+      scenes: ["Overview"],
+    },
+  ],
+  [
+    "primitives/sash",
+    {
+      title: "Primitives/Sash",
+      description: "Draggable hairline divider for resizing split panes along horizontal or vertical axes.",
+      scenes: ["Overview", "Playground"],
+    },
+  ],
   ["primitives/grid", { title: "Primitives/Grid", scenes: ["Overview", "Resize"] }],
-  ["shell/sidebar", { title: "Shell/Sidebar", scenes: ["Overview", "Playground"] }],
-  ["shell/toolbar", { title: "Shell/Toolbar", scenes: ["Overview", "Playground"] }],
+  [
+    "shell/sidebar",
+    {
+      title: "Shell/Sidebar",
+      description: "Stage navigation rail with folder tree, flat search results, and shell theme switcher.",
+      scenes: ["Overview", "Playground", "SearchResults"],
+    },
+  ],
+  [
+    "shell/toolbar",
+    {
+      title: "Shell/ResponsivePriorityToolbar",
+      description: "Long stage name verifying ellipsis truncation never collides with the info tooltip button.",
+      scenes: ["Overview", "Playground", "CompactViewport", "OverflowViewport"],
+    },
+  ],
 ]);
 
-function makeStaticSidebar(theme: ShellTheme, activeStage: string, activeScene: string, brand?: StageBrandConfig) {
-  return ShellPreview({ theme, width: "224px", height: "380px" }, () =>
+function makeStaticSidebar(opts: {
+  theme: ShellTheme;
+  activeStage: SampleStageId;
+  activeScene: string;
+  filter?: string;
+  brand?: StageBrandConfig;
+}) {
+  return ShellPreview({ theme: opts.theme, width: "224px", height: "420px" }, () =>
     view((s) => {
       const metaMap$ = s.use(writable<ReadonlyMap<string, StageMetaState>>(SAMPLE_META));
-      const activeStageId$ = s.use(writable<string | null>(activeStage));
-      const activeSceneName$ = s.use(writable<string | null>(activeScene));
-      const filterQuery$ = s.use(writable(""));
-      const shellThemeMode$ = s.use(writable<ShellThemeMode>(theme));
+      const activeStageId$ = s.use(writable<string | null>(opts.activeStage));
+      const activeSceneName$ = s.use(writable<string | null>(opts.activeScene));
+      const filterQuery$ = s.use(writable(opts.filter ?? ""));
+      const shellThemeMode$ = s.use(writable<ShellThemeMode>(opts.theme));
       return s.h(
         Sidebar({
-          brand,
+          brand: opts.brand,
           entries: SAMPLE_ENTRIES,
           metaMap$,
           activeStageId$,
@@ -52,25 +103,36 @@ function makeStaticSidebar(theme: ShellTheme, activeStage: string, activeScene: 
 
 export default defineStage({
   title: "Shell/Sidebar",
+  description:
+    "Navigation rail displaying grouped stages, expandable scene trees, on-demand stage description tooltips, flat search results, and shell appearance settings.",
   layout: "centered",
   scenes: {
-    Overview: () =>
-      view((s) =>
-        s.h(
-          "div",
-          { style: { display: "flex", gap: "20px", flexWrap: "wrap", alignItems: "flex-start" } },
-          s.h(makeStaticSidebar("light", "primitives/sash", "Playground")),
-          s.h(makeStaticSidebar("dark", "shell/sidebar", "Overview", { title: "@embra/ui", logo: null })),
+    Overview: {
+      description:
+        "Light and dark sidebars including nested folders (Design/Atoms/Icon), long truncating stage labels with info icons, and custom text-only branding.",
+      render: () =>
+        view((s) =>
+          s.h(
+            "div",
+            { style: { display: "flex", gap: "20px", flexWrap: "wrap", alignItems: "flex-start" } },
+            s.h(makeStaticSidebar({ theme: "light", activeStage: "primitives/sash", activeScene: "Playground" })),
+            s.h(
+              makeStaticSidebar({
+                theme: "dark",
+                activeStage: "shell/toolbar",
+                activeScene: "Overview",
+                brand: { title: "@embra/ui", logo: null },
+              }),
+            ),
+          ),
         ),
-      ),
+    },
 
     Playground: {
+      description: "Interactive sidebar wired to controls and top-bar theme switching.",
       controls: {
         filter: ctrl.text(""),
-        activeStage: ctrl.select(
-          ["button", "primitives/sash", "primitives/grid", "shell/sidebar", "shell/toolbar"] as const,
-          "primitives/sash",
-        ),
+        activeStage: ctrl.select(STAGE_IDS, "primitives/sash"),
       },
       render: (controls, ctx) =>
         view((s) => {
@@ -81,7 +143,7 @@ export default defineStage({
             return mode !== "system" ? mode : stageTheme$.get();
           });
           return s.h(
-            ShellPreview({ theme: previewTheme$, width: "240px", height: "400px" }, () =>
+            ShellPreview({ theme: previewTheme$, width: "224px", height: "440px" }, () =>
               view((vs) => {
                 const metaMap$ = vs.use(writable<ReadonlyMap<string, StageMetaState>>(SAMPLE_META));
                 const activeSceneName$ = vs.use(writable<string | null>("Overview"));
@@ -95,7 +157,9 @@ export default defineStage({
                     filterQuery$: controls.filter,
                     shellThemeMode$,
                     onSelectStage: (stageId, sceneName) => {
-                      controls.activeStage.set(stageId as (typeof SAMPLE_ENTRIES)[number]["id"] & never);
+                      if (STAGE_IDS.includes(stageId as SampleStageId)) {
+                        controls.activeStage.set(stageId as SampleStageId);
+                      }
                       activeSceneName$.set(sceneName ?? SAMPLE_META.get(stageId)?.scenes[0] ?? null);
                     },
                     onSelectShellThemeMode: (mode) => shellThemeMode$.set(mode),
@@ -105,6 +169,42 @@ export default defineStage({
             ),
           );
         }),
+    },
+
+    SearchResults: {
+      description:
+        "Flat search results panel covering mixed stage/scene substring highlighting, dark contrast, and the empty-match fallback message.",
+      render: () =>
+        view((s) =>
+          s.h(
+            "div",
+            { style: { display: "flex", gap: "20px", flexWrap: "wrap", alignItems: "flex-start" } },
+            s.h(
+              makeStaticSidebar({
+                theme: "light",
+                activeStage: "primitives/sash",
+                activeScene: "Playground",
+                filter: "s",
+              }),
+            ),
+            s.h(
+              makeStaticSidebar({
+                theme: "dark",
+                activeStage: "shell/sidebar",
+                activeScene: "Overview",
+                filter: "over",
+              }),
+            ),
+            s.h(
+              makeStaticSidebar({
+                theme: "light",
+                activeStage: "button",
+                activeScene: "Overview",
+                filter: "zzzz",
+              }),
+            ),
+          ),
+        ),
     },
   },
 });

@@ -159,22 +159,37 @@ describe("defineStage type inference & validation", () => {
     expect(validateStageModule({ default: badCtrl }, "bad-ctrl.stage.ts").ok).toBe(false);
 
     const valid = defineStage({
+      description: "  Primary button component  ",
       globals: { theme: "dark" },
       viewport: 375,
       scenes: {
         A: {
+          description: "  Edge case check  ",
           layout: "padded",
           globals: { dir: "rtl" },
           viewport: { width: 390, height: 844 },
           controls: { text: ctrl.text("hi") },
           render: () => document.createElement("div"),
         },
+        BlankDesc: {
+          description: "   ",
+          render: () => document.createElement("div"),
+        },
       },
     });
     expect(validateStageModule({ default: valid }, "valid.stage.ts").ok).toBe(true);
+    expect(valid.description).toBe("Primary button component");
     expect(valid.globals).toEqual({ theme: "dark" });
     expect(valid.viewport).toBe(375);
+    expect(valid.scenes.A.description).toBe("Edge case check");
+    expect(valid.scenes.BlankDesc.description).toBeUndefined();
     expect(valid.scenes.A.globals).toEqual({ dir: "rtl" });
     expect(valid.scenes.A.viewport).toEqual({ width: 390, height: 844 });
+
+    const blankStageDesc = defineStage({
+      description: "   ",
+      scenes: { A: () => null },
+    });
+    expect(blankStageDesc.description).toBeUndefined();
   });
 });

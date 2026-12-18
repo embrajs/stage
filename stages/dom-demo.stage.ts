@@ -3,7 +3,8 @@ import { writable } from "@embra/reactivity";
 import { ctrl, defineStage } from "@embra/stage";
 
 export default defineStage({
-  title: "Components/DomCard",
+  title: "Demo/DomCard",
+  description: "Reactive @embra/dom card demo exercising live controls, theme tokens, and responsive width queries.",
   layout: "centered",
   scenes: {
     Overview: () =>
@@ -16,6 +17,7 @@ export default defineStage({
       ),
 
     Playground: {
+      description: "Interactive readout and button bound directly to writable control signals.",
       controls: {
         label: ctrl.text("Save"),
         count: ctrl.number(0, { min: 0, max: 100, step: 1 }),
@@ -37,16 +39,19 @@ export default defineStage({
         ),
     },
 
-    FirstLayoutResize: () =>
-      view((s) => {
-        const width$ = s.use(writable(0));
-        const box = el("div", { attrs: { "data-stage-card": "true" }, style: { width: "200px" } });
-        s.use(
-          trackSize(box, (entry) => {
-            width$.set(Math.round(entry.contentRect.width));
-          }),
-        );
-        return s.h("div", box, s.h("span", { attrs: { "data-measured-width": "true" } }, width$));
-      }),
+    FirstLayoutResize: {
+      description: "Verifies ResizeObserver reports real non-zero box width on initial mount inside the canvas.",
+      render: () =>
+        view((s) => {
+          const width$ = s.use(writable(0));
+          const box = el("div", { attrs: { "data-stage-card": "true" }, style: { width: "200px" } });
+          s.use(
+            trackSize(box, (entry) => {
+              width$.set(Math.round(entry.contentRect.width));
+            }),
+          );
+          return s.h("div", box, s.h("span", { attrs: { "data-measured-width": "true" } }, width$));
+        }),
+    },
   },
 });

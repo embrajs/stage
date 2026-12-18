@@ -1,4 +1,4 @@
-import { mount } from "@embra/dom";
+import { bindAttr, mount } from "@embra/dom";
 import { createShellStore } from "./shell/shell.store";
 import { Shell } from "./shell/shell.view";
 import { SHELL_STYLES } from "./shell/styles";
@@ -43,6 +43,11 @@ export function runShellMode(
     store.scope.use(() => {
       body.style.margin = prevMargin;
       body.style.overflow = prevOverflow;
+    });
+
+    store.scope.use(bindAttr(target, "data-shell-theme", store.shellTheme$));
+    store.scope.use(() => {
+      target.removeAttribute("data-shell-theme");
     });
 
     const shadow = target.shadowRoot ?? target.attachShadow({ mode: "open" });

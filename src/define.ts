@@ -17,9 +17,15 @@ import type {
 
 const STAGE_DEF_SYMBOL = Symbol.for("@embra/stage/definition");
 
+function normalizeDescription(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
 export function createDefineStage<TOutput, TMode extends RendererMode>(renderer: Renderer<TOutput, TMode>) {
   return function defineStage<const TSchemas>(config: {
     readonly title?: string;
+    readonly description?: string;
     readonly layout?: StageLayout;
     readonly globals?: Readonly<Record<string, unknown>>;
     readonly viewport?: ViewportConfig;
@@ -27,6 +33,7 @@ export function createDefineStage<TOutput, TMode extends RendererMode>(renderer:
       [K in keyof TSchemas]:
         | SceneFunction<TOutput>
         | {
+            readonly description?: string;
             readonly controls?: TSchemas[K] & ControlSchema;
             readonly layout?: StageLayout;
             readonly globals?: Readonly<Record<string, unknown>>;
@@ -51,8 +58,10 @@ export function createDefineStage<TOutput, TMode extends RendererMode>(renderer:
           render: (...args: unknown[]) => entry(args[args.length - 1] as never),
         };
       } else {
+        const sceneDescription = normalizeDescription(entry.description);
         scenes[name] = {
           name,
+          ...(sceneDescription ? { description: sceneDescription } : {}),
           ...(entry.layout ? { layout: entry.layout } : {}),
           ...(entry.globals ? { globals: entry.globals } : {}),
           ...(entry.viewport !== undefined ? { viewport: entry.viewport } : {}),
@@ -61,8 +70,10 @@ export function createDefineStage<TOutput, TMode extends RendererMode>(renderer:
         };
       }
     }
+    const stageDescription = normalizeDescription(config.description);
     const def: StageDefinition<TOutput, TMode> & { [STAGE_DEF_SYMBOL]?: true } = {
       ...(config.title !== undefined ? { title: config.title } : {}),
+      ...(stageDescription ? { description: stageDescription } : {}),
       ...(config.layout !== undefined ? { layout: config.layout } : {}),
       ...(config.globals !== undefined ? { globals: config.globals } : {}),
       ...(config.viewport !== undefined ? { viewport: config.viewport } : {}),

@@ -110,6 +110,7 @@ export async function runDiscoveryInCanvas(
         const sc = def.scenes[name];
         return {
           name,
+          ...(sc.description ? { description: sc.description } : {}),
           ...(sc.layout ? { layout: sc.layout } : {}),
           controls: sc.controls,
         };
@@ -118,6 +119,7 @@ export async function runDiscoveryInCanvas(
         id: entry.id,
         file: entry.file,
         title: def.title ?? entry.id,
+        ...(def.description ? { description: def.description } : {}),
         layout,
         scenes,
       });
@@ -490,6 +492,7 @@ export async function runCanvasMode(
         stageDef && stageEntry
           ? {
               title: stageDef.title ?? stageEntry.id,
+              ...(stageDef.description ? { description: stageDef.description } : {}),
               layout: (stageDef.layout ?? defaultLayout) as StageLayout,
               ...(stageDef.globals ? { stageGlobals: stageDef.globals } : {}),
               ...(activeScene?.globals ? { sceneGlobals: activeScene.globals } : {}),
@@ -497,6 +500,7 @@ export async function runCanvasMode(
               ...(activeScene?.viewport !== undefined ? { sceneViewport: activeScene.viewport } : {}),
               scenes: Object.keys(stageDef.scenes).map((name) => ({
                 name,
+                ...(stageDef.scenes[name].description ? { description: stageDef.scenes[name].description } : {}),
                 ...(stageDef.scenes[name].layout ? { layout: stageDef.scenes[name].layout } : {}),
                 controls: stageDef.scenes[name].controls,
               })),

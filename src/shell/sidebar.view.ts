@@ -1,5 +1,6 @@
-import { bindValue, each, el, match, type View, type ViewScope, view, when } from "@embra/dom";
+import { bindAttr, bindValue, each, el, listen, match, type View, type ViewScope, view, when } from "@embra/dom";
 import { computed, derived, type Readable, type Writable, writable } from "@embra/reactivity";
+import { HoverGroup, Tooltip } from "@embra/ui";
 import logoSvg from "../../assets/logo.svg?raw";
 import type { StageBrandConfig } from "../types";
 import type { NormalizedStageEntry } from "../url";
@@ -228,6 +229,7 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
     const creditMark = el("span", { className: "stage-credit-mark", attrs: { "aria-hidden": "true" } });
     creditMark.innerHTML = logoSvg;
     const settingsOpen$ = s.use(writable(false));
+    const infoTooltipGroup = s.use(HoverGroup({ openDelay: 180, closeDelay: 160, warmupTimeout: 300 }));
 
     const normalizedQuery$ = derived(props.filterQuery$, (q) => q.trim().toLowerCase());
     const isFiltering$ = derived(normalizedQuery$, (q) => q.length > 0);
@@ -250,48 +252,91 @@ export function Sidebar(props: SidebarProps): View<HTMLElement> {
         const entry = item$.peek().entry;
         const isActive$ = derived(props.activeStageId$, (id) => id === entry.id);
         const labelText$ = derived(item$, (item) => item.label);
+        const stageDescription$ = derived(props.metaMap$, (map) => map.get(entry.id)?.description);
         const scenesList$ = derived(props.metaMap$, (map) => map.get(entry.id)?.scenes ?? []);
         const hasScenes$ = derived(scenesList$, (scenes) => scenes.length > 0);
         const isOpen$ = computed(() => hasScenes$.get() && expandedStages$.get().has(entry.id));
+        const isActiveStr$ = derived(isActive$, String);
+        const isOpenStr$ = derived(isOpen$, String);
 
         return ns.h(
           "div",
           { className: "tree-stage" },
           ns.h(
-            "button",
+            "div",
             {
-              type: "button",
-              className: "tree-stage-btn",
+              className: "tree-stage-row",
               attrs: {
-                "data-active": derived(isActive$, String),
-                "data-has-scenes": derived(hasScenes$, String),
-                "data-open": derived(isOpen$, String),
-              },
-              on: {
-                click: () => {
-                  if (props.activeStageId$.get() === entry.id && hasScenes$.get()) {
-                    const next = new Set(expandedStages$.peek());
-                    if (next.has(entry.id)) {
-                      next.delete(entry.id);
-                    } else {
-                      next.add(entry.id);
-                    }
-                    expandedStages$.set(next);
-                    return;
-                  }
-                  props.onSelectStage(entry.id, null);
-                },
+                "data-active": isActiveStr$,
+                "data-open": isOpenStr$,
               },
             },
-            el("span", {
-              className: "tree-stage-chevron st-icon i-lucide-chevron-right",
-              attrs: { "aria-hidden": "true" },
-            }),
-            el("span", {
-              className: "tree-stage-icon st-icon i-lucide-box",
-              attrs: { "aria-hidden": "true" },
-            }),
-            ns.h("span", { className: "tree-stage-label" }, labelText$),
+            ns.h(
+              "button",
+              {
+                type: "button",
+                className: "tree-stage-btn",
+                attrs: {
+                  "data-active": isActiveStr$,
+                  "data-has-scenes": derived(hasScenes$, String),
+                  "data-open": isOpenStr$,
+                },
+                on: {
+                  click: () => {
+                    if (props.activeStageId$.get() === entry.id && hasScenes$.get()) {
+                      const next = new Set(expandedStages$.peek());
+                      if (next.has(entry.id)) {
+                        next.delete(entry.id);
+                      } else {
+                        next.add(entry.id);
+                      }
+                      expandedStages$.set(next);
+                      return;
+                    }
+                    props.onSelectStage(entry.id, null);
+                  },
+                },
+              },
+              el("span", {
+                className: "tree-stage-chevron st-icon i-lucide-chevron-right",
+                attrs: { "aria-hidden": "true" },
+              }),
+              el("span", {
+                className: "tree-stage-icon st-icon i-lucide-box",
+                attrs: { "aria-hidden": "true" },
+              }),
+              ns.h("span", { className: "tree-stage-label" }, labelText$),
+            ),
+            ns.h(
+              when(stageDescription$, (ws, desc$) =>
+                ws.h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "tree-stage-info",
+                    attrs: {
+                      "aria-label": derived(labelText$, (label) => `${label} description`),
+                    },
+                    setup: (node, owner) => {
+                      const tip = owner.use(
+                        Tooltip(node, {
+                          content: (ts) => ts.h("p", { className: "stage-info-desc" }, desc$),
+                          side: "right",
+                          align: "center",
+                          offset: 10,
+                          interactive: true,
+                          group: infoTooltipGroup,
+                          className: "stage-info-tooltip",
+                        }),
+                      );
+                      owner.use(bindAttr(node, "data-open", owner.use(derived(tip.open$, String))));
+                      owner.use(listen(node, "click", () => tip.open()));
+                    },
+                  },
+                  el("span", { className: "st-icon i-lucide-info", attrs: { "aria-hidden": "true" } }),
+                ),
+              ),
+            ),
           ),
           ns.h(
             when(isOpen$, (ws) =>

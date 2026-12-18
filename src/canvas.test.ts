@@ -53,9 +53,11 @@ describe("canvas runtime", () => {
 
     const goodStage = defineStage({
       title: "Demo/Button",
+      description: "Primary action trigger.",
       layout: "centered",
       scenes: {
         Main: {
+          description: "Interactive button scene.",
           layout: "fullscreen",
           controls: { label: ctrl.text("Go") },
           render: ({ label }) => view((s) => s.h("button", label)),
@@ -104,7 +106,9 @@ describe("canvas runtime", () => {
     expect(payload.stages[0]).toMatchObject({
       id: "button",
       title: "Demo/Button",
+      description: "Primary action trigger.",
       layout: "centered",
+      scenes: [{ name: "Main", description: "Interactive button scene.", layout: "fullscreen" }],
     });
     expect(payload.fileErrors).toHaveLength(0);
 
@@ -288,10 +292,12 @@ describe("canvas runtime", () => {
 
     let writeControl!: (next: string) => void;
     const stage = defineStage({
+      description: "Embedded button stage.",
       globals: { theme: "dark" },
       viewport: 375,
       scenes: {
         Main: {
+          description: "Embedded main scene.",
           globals: { note: "scene-note" },
           viewport: { width: 400, height: 700 },
           controls: { label: ctrl.text("Default") },
@@ -329,6 +335,8 @@ describe("canvas runtime", () => {
       {
         async onCanvasReady(payload, handle) {
           expect(payload.activeScene).toBe("Main");
+          expect(payload.description).toBe("Embedded button stage.");
+          expect(payload.scenes[0].description).toBe("Embedded main scene.");
           expect(payload.stageGlobals).toEqual({ theme: "dark" });
           expect(payload.sceneGlobals).toEqual({ note: "scene-note" });
           expect(payload.stageViewport).toBe(375);

@@ -1,8 +1,9 @@
-import { trackPointerDrag, type View, view } from "@embra/dom";
+import { trackPointerDrag, type View, view, when } from "@embra/dom";
 import { derived, writable } from "@embra/reactivity";
 import type { NormalizedStageEntry } from "../url";
 import { ControlsPanel } from "./controls-panel.view";
 import { DiagnosticsPanel } from "./diagnostics-panel.view";
+import { SceneNotes } from "./scene-notes.view";
 import type { ShellStore } from "./shell.store";
 import { Sidebar } from "./sidebar.view";
 import { Toolbar } from "./toolbar.view";
@@ -108,6 +109,7 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
       s.h(
         "aside",
         { className: "inspector" },
+        s.h(when(store.activeSceneDescription$, (ws, description$) => ws.h(SceneNotes({ description$ })))),
         s.h(
           ControlsPanel({
             schema$: store.activeSchema$,

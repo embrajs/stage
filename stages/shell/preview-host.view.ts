@@ -22,7 +22,8 @@ export function resolvePreviewTheme(ctx: SceneRenderContext): Readable<ShellThem
 
 export function ShellPreview(options: ShellPreviewOptions, renderContent: () => View<HTMLElement>): View<HTMLElement> {
   return view((s) => {
-    const host = el("div", {
+    const host = s.h("div", {
+      attrs: { "data-shell-theme": options.theme },
       style: {
         display: "block",
         width: options.width ?? "100%",

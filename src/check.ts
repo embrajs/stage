@@ -73,9 +73,11 @@ function toStageListEntry(
     id: meta.id,
     file: meta.file,
     title: meta.title,
+    ...(meta.description ? { description: meta.description } : {}),
     layout: meta.layout,
     scenes: meta.scenes.map((sc) => ({
       name: sc.name,
+      ...(sc.description ? { description: sc.description } : {}),
       ...(sc.layout ? { layout: sc.layout } : {}),
       controls: sc.controls,
       url: buildCanvasUrl(baseHref, {

@@ -99,6 +99,19 @@ function writeStoredPrefs(win: Window, prefs: StoredPrefs): void {
   }
 }
 
+function collectSceneDescriptions(
+  scenes: readonly { readonly name: string; readonly description?: string }[],
+): Readonly<Record<string, string>> | undefined {
+  let result: Record<string, string> | undefined;
+  for (const sc of scenes) {
+    if (sc.description) {
+      if (!result) result = {};
+      result[sc.name] = sc.description;
+    }
+  }
+  return result;
+}
+
 export interface ShellStore {
   readonly scope: OwnedScope;
   readonly brand?: StageBrandConfig;
@@ -111,6 +124,7 @@ export interface ShellStore {
   readonly shellThemeMode$: Readable<ShellThemeMode>;
   readonly shellTheme$: Readable<ShellTheme>;
   readonly stageMetaMap$: Readable<ReadonlyMap<string, StageMetaState>>;
+  readonly activeSceneDescription$: Readable<string | undefined>;
   readonly activeSchema$: Readable<ControlSchema>;
   readonly canvasStatus$: Readable<StageStatus>;
   readonly iframeSrc$: Readable<string>;
@@ -155,9 +169,11 @@ export function createShellStore(
   if (options.manifest) {
     for (const entry of catalog.entries) {
       const m = options.manifest[entry.id];
-      if (m && (m.title !== undefined || m.scenes !== undefined)) {
+      if (m && (m.title !== undefined || m.description !== undefined || m.scenes !== undefined)) {
+        const description = m.description?.trim();
         initialMeta.set(entry.id, {
           title: m.title ?? "",
+          ...(description ? { description } : {}),
           scenes: m.scenes ?? [],
         });
       }
@@ -230,6 +246,12 @@ export function createShellStore(
   );
 
   const stageMetaMap$ = shellScope.use(writable<ReadonlyMap<string, StageMetaState>>(initialMeta));
+  const activeSceneDescription$ = shellScope.use(
+    derived([activeStageId$, activeSceneName$, stageMetaMap$], (stageId, sceneName, metaMap) => {
+      if (!stageId || !sceneName) return undefined;
+      return metaMap.get(stageId)?.sceneDescriptions?.[sceneName];
+    }),
+  );
   const activeSchema$ = shellScope.use(writable<ControlSchema>({}));
   const overrides$ = shellScope.use(writable<Record<string, unknown>>({}));
   const canvasStatus$ = shellScope.use(
@@ -309,9 +331,12 @@ export function createShellStore(
           activeHandle = handle;
           liveLoadedStages.add(stageId);
           const nextMap = new Map(stageMetaMap$.get());
+          const sceneDescriptions = collectSceneDescriptions(payload.scenes);
           nextMap.set(stageId, {
             title: payload.title,
+            ...(payload.description ? { description: payload.description } : {}),
             scenes: payload.scenes.map((sc) => sc.name),
+            ...(sceneDescriptions ? { sceneDescriptions } : {}),
           });
           stageMetaMap$.set(nextMap);
 
@@ -539,6 +564,7 @@ export function createShellStore(
     shellThemeMode$,
     shellTheme$,
     stageMetaMap$,
+    activeSceneDescription$,
     activeSchema$,
     canvasStatus$,
     iframeSrc$,
@@ -601,9 +627,12 @@ export function createShellStore(
         const nextMap = new Map(stageMetaMap$.get());
         for (const st of stages) {
           if (liveLoadedStages.has(st.id)) continue;
+          const sceneDescriptions = collectSceneDescriptions(st.scenes);
           nextMap.set(st.id, {
             title: st.title,
+            ...(st.description ? { description: st.description } : {}),
             scenes: st.scenes.map((sc) => sc.name),
+            ...(sceneDescriptions ? { sceneDescriptions } : {}),
           });
         }
         stageMetaMap$.set(nextMap);
