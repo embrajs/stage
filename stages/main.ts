@@ -16,6 +16,10 @@ const stages: Record<string, StageLoader> = includeBroken
 const loadTheme = () => import("./theme.css");
 
 const app = createStageApp({
+  brand: {
+    title: "@embra/stage",
+    href: "../",
+  },
   stages,
   toolbar: {
     start: [

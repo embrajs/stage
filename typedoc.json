@@ -6,8 +6,12 @@
   "excludeInternal": true,
   "excludePrivate": true,
   "excludeProtected": true,
+  "favicon": "./assets/logo.svg",
   "hideGenerator": true,
   "includeVersion": true,
+  "navigationLinks": {
+    "Stages": "https://embrajs.github.io/stage/stages/"
+  },
   "out": "docs",
   "visibilityFilters": {}
 }

@@ -7,6 +7,7 @@ const embraRoot = fileURLToPath(new URL("../../", import.meta.url));
 const dedupe = ["@embra/disposable", "@embra/dom", "@embra/reactivity"];
 
 export default defineConfig(({ command }) => ({
+  base: "./",
   plugins: [stageIconsVitePlugin(repoRoot)],
   server: {
     fs: {
@@ -37,7 +38,7 @@ export default defineConfig(({ command }) => ({
         },
       }),
   build: {
-    outDir: "../dist-stage",
+    outDir: "../docs/stages",
     emptyOutDir: true,
   },
 }));
