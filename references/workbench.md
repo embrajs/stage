@@ -78,20 +78,38 @@ app.mount("#app");
 
 ## `createStageApp(config)` & `app.mount(target)`
 
-| Option      | Type                                           | Purpose                                                                                  |
-| ----------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `stages`    | `Readonly<Record<string, StageLoader>>`        | Lazy `import.meta.glob` map (never `{ eager: true }`)                                    |
-| `root`      | `string`                                       | Optional path prefix stripped when deriving stage IDs (for stages outside `stages/`)     |
-| `brand`     | `{ title?, logo?, href? }`                     | Sidebar top brand header (defaults to `"Embra Stages"` + Stage logo; `logo: null` hides) |
-| `layout`    | `"padded" \| "centered" \| "fullscreen"`       | Global default layout inherited by all stages & scenes (default `"padded"`)              |
-| `viewport`  | `number \| { width?, height? }`                | Global default iframe viewport size when no URL `w`/`h` override is set                  |
-| `setup`     | `(ctx: StageCanvasContext) => SetupResult`     | Global Canvas/Check setup run before `LeakTracker` starts; may return a `Disposer`       |
-| `toolbar`   | `{ start?, center?, end? }`                    | User toolbar slots; nested arrays insert `1px` dividers between groups                   |
-| `manifest`  | `Readonly<Record<string, StageManifestEntry>>` | Optional static `{ title?, scenes? }` metadata for instant sidebar titles/sub-trees      |
-| `timeoutMs` | `number`                                       | Per-phase timeout for discovery, load, mount, and unmount checks                         |
+| Option      | Type                                       | Purpose                                                                                  |
+| ----------- | ------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `stages`    | `Readonly<Record<string, StageLoader>>`    | Lazy `import.meta.glob` map (never `{ eager: true }`)                                    |
+| `root`      | `string`                                   | Optional path prefix stripped when deriving stage IDs (for stages outside `stages/`)     |
+| `brand`     | `{ title?, logo?, href? }`                 | Sidebar top brand header (defaults to `"Embra Stages"` + Stage logo; `logo: null` hides) |
+| `layout`    | `"padded" \| "centered" \| "fullscreen"`   | Global default layout inherited by all stages & scenes (default `"padded"`)              |
+| `viewport`  | `number \| { width?, height? }`            | Global default iframe viewport size when no URL `w`/`h` override is set                  |
+| `setup`     | `(ctx: StageCanvasContext) => SetupResult` | Global Canvas/Check setup run before `LeakTracker` starts; may return a `Disposer`       |
+| `toolbar`   | `{ start?, center?, end? }`                | User toolbar slots; nested arrays insert `1px` dividers between groups                   |
+| `timeoutMs` | `number`                                   | Per-phase timeout for discovery, load, mount, and unmount checks                         |
 
 - `app.mount(target?)` accepts an `HTMLElement`, CSS selector `string` (e.g. `"#app"`), or `null` (headless Check/test usage), returning `Promise<StageGlobalApi>`.
 - `setup(ctx)` executes **only** in Canvas and Check iframes (never in Shell), runs before `LeakTracker` begins tracking the scene, and supports async imports (base CSS, fonts, i18n) plus an optional cleanup `Disposer`.
+
+## Vite Plugin (`@embra/stage/vite`)
+
+Add `stagePlugin(options?)` in `stages/vite.config.ts` to extract static `title`, `description`, and `scenes` from `*.stage.{ts,tsx}` without executing component code:
+
+```ts
+// stages/vite.config.ts
+import { defineConfig } from "vite";
+import { stagePlugin } from "@embra/stage/vite";
+
+export default defineConfig({
+  base: "./",
+  plugins: [stagePlugin()],
+});
+```
+
+- **Build (`vite build stages`)**: Inlines extracted metadata into `index.html` so the sidebar renders real grouped titles, descriptions, and searchable scenes immediately with zero background discovery frames—unopened chunks (e.g. React stages) are never fetched until selected.
+- **Dev (`vite stages`)**: Injects metadata on load and broadcasts HMR updates when stage files are added, edited, or deleted. Any stage with dynamic non-static `title`/`scenes` falls back individually to runtime discovery.
+- Pass `stagePlugin({ root: "stages" })` if Vite's `root` is the repo root rather than `stages/`.
 
 ## Toolbar Layout & Shell vs Canvas Theme
 

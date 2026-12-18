@@ -11,14 +11,16 @@ For exact TypeScript signatures and JSDoc, read `node_modules/@embra/stage/dist/
 | `@embra/stage`       | `createStageApp`, `defineStage`, `createDefineStage`, `defineTool`, `ctrl`, `domRenderer`, `isStageDefinition` | Core runtime + DOM renderer (`@embra/dom` `View`, native `Node`, `{ el, dispose }`) |
 | `@embra/stage/tools` | `themeTool`, `backgroundTool`, `dirTool`, `localeTool`, `viewportTool`                                         | Tree-shakable toolbar slot plugins                                                  |
 | `@embra/stage/react` | `defineStage`, `reactRenderer`, `createReactRenderer`, `ctrl`, `createDefineStage`                             | Optional peer deps: `react`, `react-dom` (`>=18`)                                   |
+| `@embra/stage/vite`  | `stagePlugin`                                                                                                  | Optional Vite plugin (`vite >=8`) extracting static sidebar metadata & HMR          |
 
 ## Core Model & Contracts
 
 - **Standalone `stages/` root**: Keep `stages/index.html`, `stages/main.ts`, optional `stages/vite.config.ts`, and `*.stage.{ts,tsx}` decoupled from your production app; serve with `vite stages`.
 - **4-level config cascade**: `Global (createStageApp)` -> `Stage (defineStage)` -> `Scene` -> `URL / Interactive`. Put shared `layout`, `viewport`, `setup`, `toolbar`, and React wrappers once in `stages/main.ts` (or `stages/define-stage.tsx`) — never repeat them per stage.
-- **Lazy stage discovery**: Keep `import.meta.glob("./**/*.stage.ts")` (or `.{ts,tsx}`) lazy (without `{ eager: true }`) so Shell windows never import or execute component code.
+- **Lazy stage discovery & `@embra/stage/vite`**: Keep `import.meta.glob("./**/*.stage.ts")` (or `.{ts,tsx}`) lazy (without `{ eager: true }`) so Shell windows never import or execute component code. Add `stagePlugin()` from `@embra/stage/vite` in `stages/vite.config.ts` to extract static stage `title`/`description`/`scenes` at build & dev time (zero sidebar flash, HMR updates, and unopened chunks stay completely unloaded).
 - **Three URL modes on the same page**: `/` (Shell workbench in ShadowRoot), `?canvas=1` (isolated scene in real document viewport), `?check=1` (sequential check runner writing `#stage-report[data-stage-check="done"]`).
-- **Focused scene discipline**: Cover 3 categories per component — `Overview` (compact matrix of live states/variants for visual QA), `Playground` (interactive `controls`), and targeted edge-case scenes only when warranted (long text, resize, empty/error states).
+- **Focused scene discipline & real boundaries**: When adding or changing a component, add or update its `*.stage.{ts,tsx}` with concise `description` metadata (stage = component design intent; scene = edge-case/verification notes) covering 3 tiers — `Overview` (compact matrix of live states/variants for visual QA), `Playground` (interactive `controls`), and targeted edge-case scenes (empty, boundary/truncation thresholds, long/unbreakable text, error/nested states, dark/light, and narrow/compact `viewport` breakpoints).
+- **Use real workbench capabilities**: Drive responsive layouts via scene `viewport` overrides (e.g. `viewport: 580`, `{ width: 300, height: 480 }`) + `width: "100%"` + canvas drag-resize instead of fake `width` sliders; inherit themes from `ctx.globals$` / `ctx.colorScheme$` instead of duplicate `theme` controls; include `stages/` in `tsconfig.json` so stage files stay strictly type-checked.
 
 ## Controls (`ctrl`)
 
@@ -35,5 +37,5 @@ Control keys are strictly whitelisted against the active scene schema; non-defau
 
 - **[DOM, `@embra/dom` & Custom Renderers](references/dom.md)** — Authoring `*.stage.ts` for `@embra/dom` (`*.view.ts`), native DOM, Web Components, stage/scene overrides, reactive `ctx.globals$` / `ctx.colorScheme$`, and `createDefineStage(renderer)`.
 - **[React (`@embra/stage/react`)](references/react.md)** — Authoring `*.stage.tsx` in `"args"` mode, shared providers via `createReactRenderer` (`stages/define-stage.tsx`), and React leak-tracking semantics.
-- **[Workbench Setup & Toolbar](references/workbench.md)** — Bootstrapping `stages/`, `createStageApp` options, `setup(ctx)`, `manifest`, `@embra/stage/tools` (`themeTool`, `backgroundTool`, `dirTool`, `localeTool`, `viewportTool`), `StageIcon`, and custom `defineTool`.
+- **[Workbench Setup & Toolbar](references/workbench.md)** — Bootstrapping `stages/`, `@embra/stage/vite` (`stagePlugin`), `createStageApp` options, `setup(ctx)`, `@embra/stage/tools` (`themeTool`, `backgroundTool`, `dirTool`, `localeTool`, `viewportTool`), `StageIcon`, and custom `defineTool`.
 - **[Browser Verification & Agent Handoff](references/verification.md)** — Running `?check=1` and `window.__EMBRA_STAGE__`, dev vs prod `leakTracking`, `?canvas=1` visual QA, and reproducing **Copy for Agent** reports.

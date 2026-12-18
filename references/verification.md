@@ -15,13 +15,13 @@
 
 Available in both Shell and Canvas windows (every method returns a `Promise`):
 
-| Method                  | Behavior                                                                                                 |
-| ----------------------- | -------------------------------------------------------------------------------------------------------- |
-| `list()`                | Discovers stages, scenes, control schemas, standalone Canvas URLs, and `fileErrors` in isolated frames   |
-| `status()`              | Returns `{ stage, scene, globals, viewport, mounted, controls, errors, leakTracking, leakCount, leaks }` |
-| `set(patch \| null)`    | Applies a partial control update (`null` resets defaults) and awaits frame settle                        |
-| `mount()` / `unmount()` | Mounts or unmounts the active scene; `unmount()` finalizes `leakCount` and `leaks`                       |
-| `check(options?)`       | Programmatic check runner (`{ stage?, filter?, globals?, width?, height?, timeoutMs? }`)                 |
+| Method                  | Behavior                                                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `list()`                | Discovers stages, scenes, descriptions, control schemas, standalone Canvas URLs, and `fileErrors` in isolated frames |
+| `status()`              | Returns `{ stage, scene, globals, viewport, mounted, controls, errors, leakTracking, leakCount, leaks }`             |
+| `set(patch \| null)`    | Applies a partial control update (`null` resets defaults) and awaits frame settle                                    |
+| `mount()` / `unmount()` | Mounts or unmounts the active scene; `unmount()` finalizes `leakCount` and `leaks`                                   |
+| `check(options?)`       | Programmatic check runner (`{ stage?, filter?, globals?, width?, height?, timeoutMs? }`)                             |
 
 `CheckReport` JSON shape (from `#stage-report[data-stage-check="done"]` or `check()`):
 `{ ok, matched, executed, passed, failed, incomplete, fileErrors, scenes }` where each scene reports `{ id, status, durationMs, url, viewport, errors, leakTracking, leakCount, leaks }`.
@@ -34,16 +34,23 @@ Available in both Shell and Canvas windows (every method returns a `Promise`):
 | `"inactive"`       | Production build where `@embra/disposable/debug` is pruned. **Never treat production builds as leak verification — always verify leaks in dev (`vite stages`).** |
 | `"not-applicable"` | React or custom renderer with `scopeLeaks: false` (`leakCount: null`, `leaks: null`).                                                                            |
 
+## Choosing Browser Verification Mode
+
+Use automated headless checks and live interactive browsing as complements:
+
+- **Headless browser (`Playwright` / `?check=1` / 2x `?canvas=1` screenshots)**: Prefer for deterministic regression assertions, zero-leak verification, DOM/computed-style checks, and fast visual self-review. Codify stable checks into the project's browser test suite rather than leaving them in throwaway scripts.
+- **Live interactive browser**: Prefer when validating dynamic interaction feel (pointer corridors, drag-resize smoothness, scroll tracking, focus transitions), debugging multi-step UI flows, or previewing live scenes for human sign-off.
+
 ## Standard Agent Verification Loop
 
-1. **Author scenes**: Add `Overview`, `Playground`, and targeted edge-case scenes when building or changing a component.
-2. **Discover targets**: Confirm stage IDs and scene names from `stages/` or `await window.__EMBRA_STAGE__.list()`.
+1. **Author comprehensive Stage scenes**: Whenever developing or modifying a component, add or update its `*.stage.{ts,tsx}` with stage/scene `description`s, `Overview` (state/variant matrix), `Playground` (live `controls`), and targeted edge-case scenes (empty, boundary/truncation thresholds, long/unbreakable text, error/nested states, dark/light, and real `viewport` breakpoint scenes instead of fake wrapper controls). Never rely solely on one-off DOM injection scripts to test edge cases.
+2. **Discover targets**: Confirm stage IDs, descriptions, and scene names from `stages/` or `await window.__EMBRA_STAGE__.list()`.
 3. **Run automated checks in dev mode**:
    - Open `?check=1&stage=<id>` (add `&g.theme=dark` / `&g.theme=unstyled` when relevant), wait for `#stage-report[data-stage-check="done"]`, and parse its JSON (or call `await window.__EMBRA_STAGE__.check({ stage })`).
    - Verify target scenes appear in `scenes`, `fileErrors.length === 0`, `ok === true`, and `leakCount === 0` whenever `leakTracking === "active"`.
-4. **Perform visual QA on `?canvas=1`**:
-   - Set browser viewport dimensions first, then navigate to `?canvas=1&stage=<id>&scene=Overview` (and `Playground`, dark/unstyled/RTL variants as needed).
-   - Confirm `status().viewport` matches the intended size, wait for mount settle, and screenshot to inspect alignment, overflow/truncation, dark contrast, and unstyled structure.
+4. **Perform visual & interactive QA**:
+   - On `?canvas=1`: set browser viewport dimensions first, navigate to `?canvas=1&stage=<id>&scene=Overview` (and edge-case / dark / unstyled / RTL variants), confirm `status().viewport` matches, wait for mount settle, and inspect alignment, truncation/wrapping, dark contrast, and unstyled structure.
+   - For pointer, drag, scroll, or multi-step flows, exercise the live scene in an interactive browser rather than relying on static screenshots alone.
 5. **Hand off to human**: Provide `Overview` and `Playground` Shell URLs plus a concise summary of verified scope (`executed` scenes, errors, and `leakTracking` status).
 6. **Reproduce Copy for Agent feedback**:
    - **Copy for Agent** outputs: `Stage/Scene`, `File`, `Globals`, `Viewport`, `Mounted`, `Controls (non-default)`, `Errors`, `Leak Tracking`, `Shell URL`, and `Canvas URL`.
