@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pruneBranchesPlugin } from "@embra/esbuild-plugin-prune-branches";
@@ -7,14 +8,17 @@ import { build as buildDts } from "@hyrious/dts";
 import { build, type Plugin } from "esbuild";
 import { stageIconsEsbuildPlugin } from "./stage-icons.ts";
 
-const rawSvgPlugin: Plugin = {
-  name: "raw-svg",
+const rawAssetPlugin: Plugin = {
+  name: "raw-asset",
   setup(b) {
-    b.onResolve({ filter: /\.svg\?raw$/ }, (args) => ({
-      path: resolve(dirname(args.importer), args.path.slice(0, -4)),
-      namespace: "raw-svg",
-    }));
-    b.onLoad({ filter: /.*/, namespace: "raw-svg" }, async (args) => ({
+    b.onResolve({ filter: /\.(svg|css)\?raw$/ }, (args) => {
+      const specifier = args.path.slice(0, -4);
+      const resolved = specifier.startsWith(".")
+        ? resolve(dirname(args.importer), specifier)
+        : createRequire(args.importer).resolve(specifier);
+      return { path: resolved, namespace: "raw-asset" };
+    });
+    b.onLoad({ filter: /.*/, namespace: "raw-asset" }, async (args) => ({
       contents: await readFile(args.path, "utf8"),
       loader: "text",
     }));
@@ -61,7 +65,7 @@ for (const [extension, isDev] of [
     mangleProps: /[^_]_$/,
     mangleQuoted: true,
     mangleCache,
-    plugins: [rawSvgPlugin, stageIconsEsbuildPlugin(root), pruneBranchesPlugin({ __DEV__: isDev })],
+    plugins: [rawAssetPlugin, stageIconsEsbuildPlugin(root), pruneBranchesPlugin({ __DEV__: isDev })],
     logLevel: "info",
   });
 
@@ -112,6 +116,7 @@ assert(!/process\.env|__DEV__/.test(reactDevBundle), "Unresolved env token leake
 assert(!/process\.env|__DEV__/.test(viteProdBundle), "Dev token leaked into vite.mjs");
 assert(!/process\.env|__DEV__/.test(viteDevBundle), "Unresolved env token leaked into vite.dev.mjs");
 assert(prodBundle.includes(".i-lucide-sun"), "index.mjs must inline generated UnoCSS icon styles");
+assert(prodBundle.includes("@layer embra-ui"), "index.mjs must inline @embra/ui/base.css");
 assert(toolsProdBundle.includes('"@embra/stage"'), "tools.mjs must externally import @embra/stage");
 assert(
   reactProdBundle.includes('"@embra/stage"') && reactProdBundle.includes('"react"'),

@@ -112,18 +112,40 @@ function queryOrderedTree<T extends Element = HTMLElement>(root: ParentNode, sel
 
 describe("shell UI & createStageApp", () => {
   let roCallbacks: ResizeObserverCallback[] = [];
+  let roEntries: { cb: ResizeObserverCallback; targets: Set<Element> }[] = [];
+
+  const triggerResize = (el: Element, width: number, height: number) => {
+    const entry = {
+      target: el,
+      contentRect: { width, height },
+    } as unknown as ResizeObserverEntry;
+    for (const rec of roEntries) {
+      if (rec.targets.has(el)) {
+        rec.cb([entry], {} as ResizeObserver);
+      }
+    }
+  };
 
   beforeEach(() => {
     roCallbacks = [];
+    roEntries = [];
     vi.stubGlobal(
       "ResizeObserver",
       class {
+        readonly targets = new Set<Element>();
         constructor(cb: ResizeObserverCallback) {
           roCallbacks.push(cb);
+          roEntries.push({ cb, targets: this.targets });
         }
-        observe() {}
-        unobserve() {}
-        disconnect() {}
+        observe(target: Element) {
+          this.targets.add(target);
+        }
+        unobserve(target: Element) {
+          this.targets.delete(target);
+        }
+        disconnect() {
+          this.targets.clear();
+        }
       },
     );
   });
@@ -672,12 +694,20 @@ describe("shell UI & createStageApp", () => {
     // Query active status while handle1 is connected
     expect((await api.status()).stage).toBe("button");
 
+    // Live iframe trackSize updates viewport readout directly and survives scene switches without flashing "—"
+    const vpReadout = shadow.querySelector(".viewport-readout") as HTMLElement;
+    triggerResize(iframe, 688.4, 640.2);
+    triggerResize(iframe, 688.4, 640.2); // same rounded dimensions -> no-op
+    flush();
+    expect(vpReadout.textContent).toBe("688×640");
+
     // Click active scene button (no-op) & other scene button via sidebar
     const sceneBtns = Array.from(shadow.querySelectorAll(".tree-scene-btn")) as HTMLButtonElement[];
     sceneBtns[0].click(); // already Playground -> no-op
     sceneBtns[1].click(); // Disabled
     flush();
     expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("scene")).toBe("Disabled");
+    expect(vpReadout.textContent).toBe("688×640");
 
     // Sidebar keeps expanded stages open across switches and toggles manual collapse/expand
     const buttonStageBtn = Array.from(shadow.querySelectorAll(".tree-stage-btn")).find(

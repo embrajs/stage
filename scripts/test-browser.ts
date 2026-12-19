@@ -354,9 +354,28 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
       ),
       90,
     );
-    // Switching to short Overview scene hides Show more toggle cleanly
+    // Switching to short Overview scene hides Show more toggle cleanly and never flashes "—" in viewport readout
+    await page.evaluate(() => {
+      const readout = document.getElementById("app")?.shadowRoot?.querySelector(".viewport-readout");
+      const seen: string[] = [];
+      (window as unknown as { __readoutSeen?: string[] }).__readoutSeen = seen;
+      if (readout) {
+        seen.push(readout.textContent ?? "");
+        const obs = new MutationObserver(() => seen.push(readout.textContent ?? ""));
+        obs.observe(readout, { childList: true, characterData: true, subtree: true });
+        (window as unknown as { __readoutObs?: MutationObserver }).__readoutObs = obs;
+      }
+    });
     await page.getByRole("treeitem", { name: "Overview", exact: true }).click();
     await page.waitForFunction(() => !document.getElementById("app")?.shadowRoot?.querySelector(".scene-desc-toggle"));
+    const readoutSeen = await page.evaluate(() => {
+      (window as unknown as { __readoutObs?: MutationObserver }).__readoutObs?.disconnect();
+      return (window as unknown as { __readoutSeen?: string[] }).__readoutSeen ?? [];
+    });
+    assert(
+      readoutSeen.length > 0 && !readoutSeen.includes("—"),
+      `Readout flashed placeholder: ${JSON.stringify(readoutSeen)}`,
+    );
     // Sidebar VirtualTree keeps DOM focus on role="tree" and supports ArrowDown + Enter keyboard navigation
     const focusedTreeRole = await page.evaluate(() =>
       document.getElementById("app")?.shadowRoot?.activeElement?.getAttribute("role"),

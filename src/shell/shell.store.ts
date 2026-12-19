@@ -1,6 +1,6 @@
 import { type Disposer, type OwnedScope, scope } from "@embra/disposable";
 import { listen } from "@embra/dom";
-import { computed, derived, type Readable, writable } from "@embra/reactivity";
+import { batch, computed, derived, type Readable, writable } from "@embra/reactivity";
 import { type CanvasHostHandle, registerHostBridgeChannel } from "../bridge";
 import { discoverStages, runCheck } from "../check";
 import { diffNonDefaultControls, resolveControlValues } from "../controls";
@@ -25,6 +25,7 @@ import type {
   StageTool,
   ToolbarConfig,
   ToolShellContext,
+  ViewportSize,
 } from "../types";
 import {
   buildCanvasUrl,
@@ -136,6 +137,7 @@ export interface ShellStore {
   selectStage(stageId: string, sceneName?: string | null): void;
   setViewport(width: number | null, height?: number | null): void;
   setViewportWidth(width: number): void;
+  setMeasuredViewport(width: number, height: number): void;
   commitViewport(): void;
   setPatch(patch: Record<string, unknown> | null): Promise<StageStatus>;
   setGlobal(id: string, value: unknown): void;
@@ -255,12 +257,23 @@ export function createShellStore(
   );
   const activeSchema$ = shellScope.use(writable<ControlSchema>({}));
   const overrides$ = shellScope.use(writable<Record<string, unknown>>({}));
-  const canvasStatus$ = shellScope.use(
+  const measuredViewport$ = shellScope.use(writable<ViewportSize>({ width: 0, height: 0 }));
+  const sessionStatus$ = shellScope.use(
     writable<StageStatus>(defaultStatus(initialStage, parsed.scene, globals$.get())),
+  );
+  const canvasStatus$ = shellScope.use(
+    derived(
+      [sessionStatus$, measuredViewport$, globals$],
+      (session, measured, globals): StageStatus => ({
+        ...session,
+        globals,
+        viewport: measured.width > 0 ? measured : session.viewport,
+      }),
+    ),
   );
   const iframeSrc$ = shellScope.use(writable<string>(""));
 
-  const controlValues$ = shellScope.use(derived(canvasStatus$, (st) => st.controls));
+  const controlValues$ = shellScope.use(derived(sessionStatus$, (st) => st.controls));
   const canvasUrl$ = shellScope.use(
     derived(
       [activeStageId$, activeSceneName$, baselineGlobals$, globals$, activeSchema$, controlValues$],
@@ -363,37 +376,40 @@ export function createShellStore(
             scenes: payload.scenes.map((sc) => sc.name),
             ...(sceneDescriptions ? { sceneDescriptions } : {}),
           });
-          stageMetaMap$.set(nextMap);
+          let fullValues!: Record<string, unknown>;
+          let resolvedGlobals!: Readonly<Record<string, unknown>>;
+          batch(() => {
+            stageMetaMap$.set(nextMap);
+            if (payload.activeScene) {
+              activeSceneName$.set(payload.activeScene);
+            }
+            activeSchema$.set(payload.controls);
+            activeStageGlobals$.set(payload.stageGlobals);
+            activeSceneGlobals$.set(payload.sceneGlobals);
+            sceneViewport$.set(
+              normalizeViewportConfig(payload.sceneViewport ?? payload.stageViewport ?? options.viewport),
+            );
 
-          if (payload.activeScene) {
-            activeSceneName$.set(payload.activeScene);
-          }
-          activeSchema$.set(payload.controls);
-          activeStageGlobals$.set(payload.stageGlobals);
-          activeSceneGlobals$.set(payload.sceneGlobals);
-          sceneViewport$.set(
-            normalizeViewportConfig(payload.sceneViewport ?? payload.stageViewport ?? options.viewport),
-          );
+            let baseOverrides = { ...overrides$.peek() };
+            if (pendingRawUrlControls) {
+              baseOverrides = {
+                ...parseControlsFromUrl(payload.controls, pendingRawUrlControls),
+                ...baseOverrides,
+              };
+              pendingRawUrlControls = null;
+            }
 
-          let baseOverrides = { ...overrides$.get() };
-          if (pendingRawUrlControls) {
-            baseOverrides = {
-              ...parseControlsFromUrl(payload.controls, pendingRawUrlControls),
-              ...baseOverrides,
-            };
-            pendingRawUrlControls = null;
-          }
-
-          const cleanOverrides = applyOverridesForSchema(payload.controls, baseOverrides);
-          overrides$.set(cleanOverrides);
-          const fullValues = resolveControlValues(payload.controls, cleanOverrides);
-          const resolvedGlobals = globals$.get();
-          canvasStatus$.set({
-            ...canvasStatus$.get(),
-            stage: stageId,
-            scene: payload.activeScene,
-            globals: resolvedGlobals,
-            controls: fullValues,
+            const cleanOverrides = applyOverridesForSchema(payload.controls, baseOverrides);
+            overrides$.set(cleanOverrides);
+            fullValues = resolveControlValues(payload.controls, cleanOverrides);
+            resolvedGlobals = globals$.get();
+            sessionStatus$.set({
+              ...sessionStatus$.peek(),
+              stage: stageId,
+              scene: payload.activeScene,
+              globals: resolvedGlobals,
+              controls: fullValues,
+            });
           });
           syncUrl();
           return { controls: fullValues, globals: resolvedGlobals, colorScheme: shellTheme$.get() };
@@ -408,7 +424,7 @@ export function createShellStore(
         },
         onStatusChange(status) {
           if (frameId !== activeFrameId) return;
-          canvasStatus$.set(status);
+          sessionStatus$.set(status);
         },
       },
       currentWindow,
@@ -432,22 +448,24 @@ export function createShellStore(
       return;
     }
     pendingRawUrlControls = null;
-    overrides$.set({});
-    activeSchema$.set({});
-    activeStageGlobals$.set(undefined);
-    activeSceneGlobals$.set(undefined);
-    sceneViewport$.set(globalViewport);
-    activeStageId$.set(stageId);
     const meta = stageMetaMap$.get().get(stageId);
-    activeSceneName$.set(sceneName ?? meta?.scenes[0] ?? null);
-    canvasStatus$.set(defaultStatus(stageId, activeSceneName$.get(), globals$.get()));
+    const nextScene = sceneName ?? meta?.scenes[0] ?? null;
+    batch(() => {
+      overrides$.set({});
+      activeSchema$.set({});
+      activeStageGlobals$.set(undefined);
+      activeSceneGlobals$.set(undefined);
+      sceneViewport$.set(globalViewport);
+      activeStageId$.set(stageId);
+      activeSceneName$.set(nextScene);
+      sessionStatus$.set(defaultStatus(stageId, nextScene, globals$.get()));
+    });
     syncUrl();
     connectIframe();
   };
 
   const pushOrReloadGlobal = (tool: StageTool<any>, prevValue: unknown, nextValue: unknown): void => {
     const nextGlobals = globals$.get();
-    canvasStatus$.set({ ...canvasStatus$.get(), globals: nextGlobals });
     syncUrl();
     const shouldReload =
       typeof tool.reload === "function"
@@ -461,7 +479,7 @@ export function createShellStore(
       const frameSnapshot = activeFrameId;
       void activeHandle.setGlobals(nextGlobals).then((st) => {
         if (frameSnapshot === activeFrameId) {
-          canvasStatus$.set(st);
+          sessionStatus$.set(st);
         }
       });
     }
@@ -516,7 +534,7 @@ export function createShellStore(
     }
     if (activeHandle) {
       const st = await activeHandle.setControls(patch);
-      canvasStatus$.set(st);
+      sessionStatus$.set(st);
       syncUrl();
       return st;
     }
@@ -556,13 +574,13 @@ export function createShellStore(
     mount: async () => {
       if (!activeHandle) return canvasStatus$.get();
       const st = await activeHandle.mount();
-      canvasStatus$.set(st);
+      sessionStatus$.set(st);
       return st;
     },
     unmount: async () => {
       if (!activeHandle) return canvasStatus$.get();
       const st = await activeHandle.unmount();
-      canvasStatus$.set(st);
+      sessionStatus$.set(st);
       return st;
     },
     check: (checkOpts?: CheckOptions) => runCheck(options, checkOpts, currentWindow),
@@ -601,6 +619,14 @@ export function createShellStore(
     setViewport,
     setViewportWidth: (width: number) => {
       userViewportOverride$.set({ width, height: viewportHeight$.get() });
+    },
+    setMeasuredViewport: (width: number, height: number) => {
+      const w = Math.round(width);
+      const h = Math.round(height);
+      const cur = measuredViewport$.peek();
+      if (cur.width !== w || cur.height !== h) {
+        measuredViewport$.set({ width: w, height: h });
+      }
     },
     commitViewport: syncUrl,
     setPatch,

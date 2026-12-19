@@ -1,5 +1,5 @@
 import { scopeOne, timeout } from "@embra/disposable";
-import { trackPointerDrag, type View, view, when } from "@embra/dom";
+import { trackPointerDrag, trackSize, type View, view, when } from "@embra/dom";
 import { derived, writable } from "@embra/reactivity";
 import type { NormalizedStageEntry } from "../url";
 import { ControlsPanel } from "./controls-panel.view";
@@ -31,6 +31,13 @@ export function Shell({ entries, store }: ShellProps): View<HTMLElement> {
       style: {
         width: derived(store.viewportWidth$, (w) => (w !== null ? `${w}px` : "100%")),
         height: derived(store.viewportHeight$, (h) => (h !== null ? `${h}px` : "100%")),
+      },
+      setup: (node, owner) => {
+        owner.use(
+          trackSize(node, (entry) => {
+            store.setMeasuredViewport(entry.contentRect.width, entry.contentRect.height);
+          }),
+        );
       },
     });
 
