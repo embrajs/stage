@@ -1,9 +1,3 @@
-/**
- * Full usage guide and AI agent reference: `node_modules/@embra/stage/llms.txt`.
- *
- * @packageDocumentation
- */
-
 import { readdir, readFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import type { HtmlTagDescriptor, Plugin, ViteDevServer } from "vite";

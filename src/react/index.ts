@@ -1,9 +1,3 @@
-/**
- * Full usage guide and AI agent reference: `node_modules/@embra/stage/llms.txt`.
- *
- * @packageDocumentation
- */
-
 import { derived, type Owned, type Readable } from "@embra/reactivity";
 import { useValue } from "@embra/reactivity/react";
 import {

@@ -1,9 +1,3 @@
-/**
- * Full usage guide and AI agent reference: `node_modules/@embra/stage/llms.txt`.
- *
- * @packageDocumentation
- */
-
 import { runCanvasMode } from "./canvas";
 import { discoverStages, runCheck, runCheckMode } from "./check";
 import { ctrl } from "./controls";

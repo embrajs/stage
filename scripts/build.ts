@@ -33,6 +33,9 @@ const { name: packageName } = JSON.parse(await readFile(join(root, "package.json
 const cachePath = join(root, "mangle-cache.json");
 const mangleCache: Record<string, string | false> = JSON.parse(await readFile(cachePath, "utf8"));
 const minify = Boolean(process.env.MINIFY);
+const agentRef = `Full usage guide and AI agent reference: \`../llms.txt\` (\`node_modules/${packageName}/llms.txt\`).`;
+const jsBanner = `/** ${agentRef} */`;
+const dtsBanner = `/**\n * ${agentRef}\n *\n * @packageDocumentation\n */\n`;
 
 await rm(outdir, { recursive: true, force: true });
 
@@ -45,6 +48,7 @@ for (const [extension, isDev] of [
     entryPoints,
     outdir,
     outExtension: { ".js": extension },
+    banner: { js: jsBanner },
     bundle: true,
     format: "esm",
     platform: "neutral",
@@ -64,22 +68,19 @@ for (const [extension, isDev] of [
   Object.assign(mangleCache, result.mangleCache);
 }
 
-const entryHeader = (await readFile(entryPoints.index, "utf8")).match(/^\/\*\*[\s\S]*?\*\//)?.[0];
-assert(entryHeader, "Package guide comment missing from src/index.ts");
-
 await buildDts({
   entryPoints,
   outdir,
   exclude: [packageName],
   outputOptions: {
     entryFileNames: "[name].d.mts",
-    banner: `${entryHeader}\n\n`,
+    banner: dtsBanner,
   },
 });
 
 for (const name of ["index", "tools", "react", "vite"] as const) {
   const dtsBundle = await readFile(join(outdir, `${name}.d.mts`), "utf8");
-  assert(dtsBundle.includes("llms.txt"), `Package guide missing from ${name}.d.mts`);
+  assert(dtsBundle.startsWith(dtsBanner), `Missing agent banner in ${name}.d.mts`);
 }
 
 const prodBundle = await readFile(join(outdir, "index.mjs"), "utf8");
@@ -90,10 +91,18 @@ const reactProdBundle = await readFile(join(outdir, "react.mjs"), "utf8");
 const reactDevBundle = await readFile(join(outdir, "react.dev.mjs"), "utf8");
 const viteProdBundle = await readFile(join(outdir, "vite.mjs"), "utf8");
 const viteDevBundle = await readFile(join(outdir, "vite.dev.mjs"), "utf8");
-assert(!prodBundle.includes("llms.txt"), "Package guide leaked into index.mjs");
-assert(!toolsProdBundle.includes("llms.txt"), "Package guide leaked into tools.mjs");
-assert(!reactProdBundle.includes("llms.txt"), "Package guide leaked into react.mjs");
-assert(!viteProdBundle.includes("llms.txt"), "Package guide leaked into vite.mjs");
+for (const [label, bundle] of [
+  ["index.mjs", prodBundle],
+  ["index.dev.mjs", devBundle],
+  ["tools.mjs", toolsProdBundle],
+  ["tools.dev.mjs", toolsDevBundle],
+  ["react.mjs", reactProdBundle],
+  ["react.dev.mjs", reactDevBundle],
+  ["vite.mjs", viteProdBundle],
+  ["vite.dev.mjs", viteDevBundle],
+] as const) {
+  assert(bundle.startsWith(jsBanner), `Missing agent banner in ${label}`);
+}
 assert(!/process\.env|__DEV__/.test(prodBundle), "Dev token leaked into index.mjs");
 assert(!/process\.env|__DEV__/.test(devBundle), "Unresolved env token leaked into index.dev.mjs");
 assert(!/process\.env|__DEV__/.test(toolsProdBundle), "Dev token leaked into tools.mjs");
