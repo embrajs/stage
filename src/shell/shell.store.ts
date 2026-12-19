@@ -31,9 +31,11 @@ import {
   buildCanvasUrl,
   buildInternalIframeUrl,
   buildShellUrl,
+  formatPageTitle,
   type NormalizedStageCatalog,
   type ParsedStageUrl,
   parseControlsFromUrl,
+  resolveBaseTitle,
 } from "../url";
 import { createToolUi } from "./tool-ui";
 import type { ShellTheme, ShellThemeMode, StageMetaState } from "./types";
@@ -125,6 +127,7 @@ export interface ShellStore {
   readonly inspectorOpen$: Readable<boolean>;
   readonly shellThemeMode$: Readable<ShellThemeMode>;
   readonly shellTheme$: Readable<ShellTheme>;
+  readonly pageTitle$: Readable<string>;
   readonly stageMetaMap$: Readable<ReadonlyMap<string, StageMetaState>>;
   readonly activeSceneDescription$: Readable<string | undefined>;
   readonly activeSchema$: Readable<ControlSchema>;
@@ -249,6 +252,14 @@ export function createShellStore(
   );
 
   const stageMetaMap$ = shellScope.use(writable<ReadonlyMap<string, StageMetaState>>(initialMeta));
+  const baseTitle = resolveBaseTitle(currentWindow.document.title, options.brand?.title);
+  const pageTitle$ = shellScope.use(
+    derived([activeStageId$, activeSceneName$, stageMetaMap$], (stageId, sceneName, metaMap) => {
+      if (!stageId) return baseTitle;
+      const rawTitle = metaMap.get(stageId)?.title || stageId;
+      return formatPageTitle(rawTitle, sceneName, baseTitle);
+    }),
+  );
   const activeSceneDescription$ = shellScope.use(
     derived([activeStageId$, activeSceneName$, stageMetaMap$], (stageId, sceneName, metaMap) => {
       if (!stageId || !sceneName) return undefined;
@@ -606,6 +617,7 @@ export function createShellStore(
     inspectorOpen$,
     shellThemeMode$,
     shellTheme$,
+    pageTitle$,
     stageMetaMap$,
     activeSceneDescription$,
     activeSchema$,

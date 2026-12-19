@@ -332,6 +332,7 @@ describe("shell UI & createStageApp", () => {
       size: "md",
     });
     expect(readyResult.globals).toEqual({ theme: "dark", bg: "grid", dir: "ltr" });
+    expect(win.document.title).toBe("Button / Playground · shell-test");
     expect(replaceState).toHaveBeenCalled();
 
     // Live themeTool switch (dark -> light with shared load) pushes setGlobals WITHOUT reloading iframe and does NOT change Shell theme
@@ -707,6 +708,7 @@ describe("shell UI & createStageApp", () => {
     sceneBtns[1].click(); // Disabled
     flush();
     expect(new URL(iframe.getAttribute("src") ?? "").searchParams.get("scene")).toBe("Disabled");
+    expect(win.document.title).toBe("Button / Disabled · shell-test");
     expect(vpReadout.textContent).toBe("688×640");
 
     // Sidebar keeps expanded stages open across switches and toggles manual collapse/expand
@@ -850,6 +852,7 @@ describe("shell UI & createStageApp", () => {
     expect((await api.list()).stages).toEqual([]);
 
     api.dispose();
+    expect(win.document.title).toBe("shell-test");
   });
 
   it("handles persisted preferences, storage failures, resetGlobal, empty catalog, and check/canvas dispatch", async () => {

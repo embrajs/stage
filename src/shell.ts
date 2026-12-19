@@ -45,6 +45,19 @@ export function runShellMode(
       body.style.overflow = prevOverflow;
     });
 
+    const prevTitle = doc.title;
+    store.scope.use(() => {
+      doc.title = prevTitle;
+    });
+    store.scope.use(
+      store.pageTitle$.subscribe(
+        (title) => {
+          doc.title = title;
+        },
+        { sync: true },
+      ),
+    );
+
     store.scope.use(bindAttr(target, "data-shell-theme", store.shellTheme$));
     store.scope.use(() => {
       target.removeAttribute("data-shell-theme");

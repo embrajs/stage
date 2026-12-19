@@ -354,7 +354,8 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
       ),
       90,
     );
-    // Switching to short Overview scene hides Show more toggle cleanly and never flashes "—" in viewport readout
+    // Switching to short Overview scene hides Show more toggle cleanly, updates document.title, and never flashes "—" in viewport readout
+    assert.equal(await page.title(), "SceneNotes / Playground · @embra/stage");
     await page.evaluate(() => {
       const readout = document.getElementById("app")?.shadowRoot?.querySelector(".viewport-readout");
       const seen: string[] = [];
@@ -368,6 +369,7 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
     });
     await page.getByRole("treeitem", { name: "Overview", exact: true }).click();
     await page.waitForFunction(() => !document.getElementById("app")?.shadowRoot?.querySelector(".scene-desc-toggle"));
+    assert.equal(await page.title(), "SceneNotes / Overview · @embra/stage");
     const readoutSeen = await page.evaluate(() => {
       (window as unknown as { __readoutObs?: MutationObserver }).__readoutObs?.disconnect();
       return (window as unknown as { __readoutSeen?: string[] }).__readoutSeen ?? [];
@@ -415,6 +417,7 @@ async function runDevSuite(browser: Browser, baseUrl: string): Promise<void> {
       waitUntil: "domcontentloaded",
     });
     await page.locator("[data-responsive-box]").waitFor({ state: "visible" });
+    assert.equal(await page.title(), "DomCard / Playground · @embra/stage");
     const canvasStatus = await page.evaluate(() => window.__EMBRA_STAGE__?.status());
     assert.deepEqual(canvasStatus?.viewport, { width: 375, height: 667 });
     const narrowCanvasColor = await page.locator("[data-responsive-box]").evaluate((el) => getComputedStyle(el).color);

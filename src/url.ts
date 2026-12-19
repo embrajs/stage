@@ -290,3 +290,14 @@ export function buildCheckUrl(baseHref: string, params: CheckUrlParams): string 
   if (params.height && params.height > 0) url.searchParams.set("h", String(Math.round(params.height)));
   return url.toString();
 }
+
+export function resolveBaseTitle(docTitle: string, brandTitle?: string): string {
+  return docTitle.trim() || brandTitle || "Embra Stages";
+}
+
+export function formatPageTitle(stageTitle: string | null, sceneName: string | null, baseTitle: string): string {
+  if (!stageTitle) return baseTitle;
+  const stageLabel = stageTitle.split("/").filter(Boolean).pop() as string;
+  const subject = sceneName ? `${stageLabel} / ${sceneName}` : stageLabel;
+  return `${subject} · ${baseTitle}`;
+}

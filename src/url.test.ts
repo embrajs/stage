@@ -6,11 +6,13 @@ import {
   buildCheckUrl,
   buildInternalIframeUrl,
   buildShellUrl,
+  formatPageTitle,
   matchStageFilter,
   normalizeStageEntries,
   normalizeStageId,
   parseControlsFromUrl,
   parseStageUrl,
+  resolveBaseTitle,
 } from "./url";
 
 describe("url protocol & path normalization", () => {
@@ -152,5 +154,12 @@ describe("url protocol & path normalization", () => {
         controls: { label: "Changed" },
       }),
     ).toBe("http://localhost:5173/?c.label=Changed");
+
+    expect(resolveBaseTitle("  @embra/stage  ", "Ignored")).toBe("@embra/stage");
+    expect(resolveBaseTitle("", "Acme UI")).toBe("Acme UI");
+    expect(resolveBaseTitle("   ")).toBe("Embra Stages");
+    expect(formatPageTitle(null, null, "@embra/stage")).toBe("@embra/stage");
+    expect(formatPageTitle("Shell/Sidebar", "Playground", "@embra/stage")).toBe("Sidebar / Playground · @embra/stage");
+    expect(formatPageTitle("Primitives/Grid", null, "@embra/stage")).toBe("Grid · @embra/stage");
   });
 });

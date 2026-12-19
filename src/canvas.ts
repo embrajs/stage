@@ -38,11 +38,13 @@ import type {
   StageStatus,
 } from "./types";
 import {
+  formatPageTitle,
   matchStageFilter,
   type NormalizedStageCatalog,
   type NormalizedStageEntry,
   type ParsedStageUrl,
   parseControlsFromUrl,
+  resolveBaseTitle,
 } from "./url";
 
 export interface CanvasRunDeps {
@@ -481,6 +483,11 @@ export async function runCanvasMode(
 
   if (bridgeChannel && currentWindow.addEventListener) {
     currentWindow.addEventListener("resize", () => notifyStatus?.());
+  }
+
+  if (!parsed.embedded && stageDef && stageEntry) {
+    const baseTitle = resolveBaseTitle(doc.title, options.brand?.title);
+    doc.title = formatPageTitle(stageDef.title ?? stageEntry.id, activeScene?.name ?? null, baseTitle);
   }
 
   let shouldAutoMount = true;
