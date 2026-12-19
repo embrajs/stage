@@ -1,4 +1,144 @@
-import{C as e,E as t,_ as n,x as r}from"./index-DH-sneA6.js";var i=`
+import{C as e,E as t,_ as n,x as r}from"./index-BVquUbBB.js";var i=`
+/* @embra/ui mechanical base layer (zero visual opinion, safe for custom design systems & Shadow DOM).
+ * Never imported by JS — opt in via \`import "@embra/ui/base.css"\` (already included in \`@embra/ui/styles.css\`). */
+
+@layer embra-ui {
+  /* Strip browser UA defaults on native popover & dialog surfaces */
+  :where(.embra-overlay[popover]) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    overflow: visible;
+  }
+
+  :where(dialog.embra-dialog) {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+  }
+
+  /* Keep hidden elements hidden even when utility classes set display */
+  :where(
+    [data-embra-overlay],
+    [data-embra-list],
+    [data-embra-scroll-area],
+    [data-embra-split-view],
+    [data-embra-resizable],
+    [data-embra-scrollbar],
+    [data-embra-sash],
+    .embra-btn,
+    .embra-input,
+    .embra-select,
+    .embra-checkbox,
+    .embra-switch,
+    .embra-radio,
+    .embra-badge,
+    .embra-panel,
+    .embra-dialog
+  )[hidden]:not([hidden="until-found"]) {
+    /* biome-ignore lint/complexity/noImportantStyles: keep [hidden] effective even when higher layers set display */
+    display: none !important;
+  }
+
+  /* Suppress native WebKit scrollbars on ScrollArea / VirtualList viewports */
+  .embra-scroll-viewport::-webkit-scrollbar,
+  .embra-list-viewport::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Overridable baseline stacking & scrollbar thumb inset */
+  .embra-scrollbar {
+    z-index: 10;
+  }
+
+  .embra-scrollbar[data-orientation="vertical"] > .embra-scrollbar-thumb {
+    left: 2px;
+    right: 2px;
+  }
+
+  .embra-scrollbar[data-orientation="horizontal"] > .embra-scrollbar-thumb {
+    top: 2px;
+    bottom: 2px;
+  }
+
+  .embra-sash {
+    z-index: 20;
+  }
+
+  .embra-overlay {
+    z-index: 9999;
+    overflow: visible;
+  }
+
+  /* Theme-inheriting Tooltip 4-side arrow geometry (inert when showArrow is false) */
+  .embra-tooltip-body {
+    position: relative;
+    z-index: 1;
+  }
+
+  .embra-tooltip-arrow {
+    position: absolute;
+    box-sizing: border-box;
+    width: var(--embra-tooltip-arrow-size, 8px);
+    height: var(--embra-tooltip-arrow-size, 8px);
+    background: inherit;
+    border: inherit;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .embra-overlay[data-side="top"] > .embra-tooltip-arrow {
+    bottom: calc(-1 * var(--embra-border-width, 1px));
+    left: clamp(
+      min(calc(var(--embra-radius-sm, 6px) + 5px), 50%),
+      calc(var(--embra-arrow-offset, 50%) - var(--embra-border-width, 1px)),
+      max(50%, calc(100% - var(--embra-radius-sm, 6px) - 5px))
+    );
+    transform: translate(-50%, 50%) rotate(45deg);
+    border-top: none;
+    border-left: none;
+  }
+
+  .embra-overlay[data-side="bottom"] > .embra-tooltip-arrow {
+    top: calc(-1 * var(--embra-border-width, 1px));
+    left: clamp(
+      min(calc(var(--embra-radius-sm, 6px) + 5px), 50%),
+      calc(var(--embra-arrow-offset, 50%) - var(--embra-border-width, 1px)),
+      max(50%, calc(100% - var(--embra-radius-sm, 6px) - 5px))
+    );
+    transform: translate(-50%, -50%) rotate(45deg);
+    border-bottom: none;
+    border-right: none;
+  }
+
+  .embra-overlay[data-side="left"] > .embra-tooltip-arrow {
+    right: calc(-1 * var(--embra-border-width, 1px));
+    top: clamp(
+      min(calc(var(--embra-radius-sm, 6px) + 5px), 50%),
+      calc(var(--embra-arrow-offset, 50%) - var(--embra-border-width, 1px)),
+      max(50%, calc(100% - var(--embra-radius-sm, 6px) - 5px))
+    );
+    transform: translate(50%, -50%) rotate(45deg);
+    border-bottom: none;
+    border-left: none;
+  }
+
+  .embra-overlay[data-side="right"] > .embra-tooltip-arrow {
+    left: calc(-1 * var(--embra-border-width, 1px));
+    top: clamp(
+      min(calc(var(--embra-radius-sm, 6px) + 5px), 50%),
+      calc(var(--embra-arrow-offset, 50%) - var(--embra-border-width, 1px)),
+      max(50%, calc(100% - var(--embra-radius-sm, 6px) - 5px))
+    );
+    transform: translate(-50%, -50%) rotate(45deg);
+    border-top: none;
+    border-right: none;
+  }
+}
+
 :host,
 [data-shell-theme="light"] {
   /* Radix Colors Pure Gray 12-Step (Light) */
@@ -327,13 +467,8 @@ a:focus-visible {
   min-height: 0;
 }
 
-.sidebar-tree .embra-list-viewport::-webkit-scrollbar {
-  display: none;
-}
-
 .sidebar-tree .embra-scrollbar {
   transition: opacity 150ms ease;
-  z-index: 10;
 }
 
 .sidebar-tree .embra-scrollbar-thumb {
@@ -350,19 +485,22 @@ a:focus-visible {
   background: var(--st-scrollbar-thumb-active);
 }
 
-.sidebar-tree .embra-scroll-shadow {
-  opacity: 0;
-  transition: opacity 120ms ease;
-  z-index: 5;
-}
-
-.sidebar-tree .embra-scroll-shadow[data-visible="true"] {
-  opacity: 1;
-}
-
-.sidebar-tree .embra-scroll-shadow-top {
+.sidebar-tree::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
   height: 6px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 5;
   background: linear-gradient(to bottom, var(--st-scroll-shadow), transparent);
+  transition: opacity 120ms ease;
+}
+
+.sidebar-tree[data-overflow-top="true"]::before {
+  opacity: 1;
 }
 
 .sidebar-tree .embra-list-row {
@@ -577,8 +715,9 @@ a:focus-visible {
   flex: 1;
 }
 
-/* Stage description tooltip (@embra/ui Tooltip) */
+/* Stage description tooltip (@embra/ui Tooltip, arrow geometry from @embra/ui/base.css) */
 .embra-overlay.stage-info-tooltip {
+  --embra-radius-sm: var(--radius-md);
   padding: 8px 11px;
   width: max-content;
   max-width: min(280px, var(--embra-overlay-max-width, 280px));
@@ -590,55 +729,6 @@ a:focus-visible {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 12px;
   line-height: 18px;
-  overflow: visible;
-}
-
-.embra-overlay.stage-info-tooltip .embra-tooltip-body {
-  position: relative;
-  z-index: 1;
-}
-
-.embra-overlay.stage-info-tooltip .embra-tooltip-arrow {
-  position: absolute;
-  box-sizing: border-box;
-  width: 8px;
-  height: 8px;
-  background: var(--st-menu-bg);
-  border: 1px solid var(--st-border);
-  pointer-events: none;
-  z-index: 0;
-}
-
-.embra-overlay.stage-info-tooltip[data-side="top"] .embra-tooltip-arrow {
-  bottom: -1px;
-  left: clamp(min(14px, 50%), calc(var(--embra-arrow-offset, 50%) - 1px), max(50%, calc(100% - 14px)));
-  transform: translate(-50%, 50%) rotate(45deg);
-  border-top: none;
-  border-left: none;
-}
-
-.embra-overlay.stage-info-tooltip[data-side="bottom"] .embra-tooltip-arrow {
-  top: -1px;
-  left: clamp(min(14px, 50%), calc(var(--embra-arrow-offset, 50%) - 1px), max(50%, calc(100% - 14px)));
-  transform: translate(-50%, -50%) rotate(45deg);
-  border-bottom: none;
-  border-right: none;
-}
-
-.embra-overlay.stage-info-tooltip[data-side="left"] .embra-tooltip-arrow {
-  right: -1px;
-  top: clamp(min(14px, 50%), calc(var(--embra-arrow-offset, 50%) - 1px), max(50%, calc(100% - 14px)));
-  transform: translate(50%, -50%) rotate(45deg);
-  border-bottom: none;
-  border-left: none;
-}
-
-.embra-overlay.stage-info-tooltip[data-side="right"] .embra-tooltip-arrow {
-  left: -1px;
-  top: clamp(min(14px, 50%), calc(var(--embra-arrow-offset, 50%) - 1px), max(50%, calc(100% - 14px)));
-  transform: translate(-50%, -50%) rotate(45deg);
-  border-top: none;
-  border-right: none;
 }
 
 .stage-info-desc {
