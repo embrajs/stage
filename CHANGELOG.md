@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.0-rc.2](https://github.com/embrajs/stage/compare/v0.1.0-rc.1...v0.1.0-rc.2) (2026-12-19)
+
+### Features
+
+* **shell:** track live viewport size ([c19bfc6](https://github.com/embrajs/stage/commit/c19bfc697caad01003a9575f423490e287f04502))
+* **title:** update page titles by stage and scene ([ad8c0a4](https://github.com/embrajs/stage/commit/ad8c0a417229fda961af4c1120f2b03cd0b4cead))
+
 ## 0.1.0-rc.1 (2026-12-18)
 
 ### Features
