@@ -1,4 +1,4 @@
-import { batch, writable } from "@embra/reactivity";
+import { batch, writable } from "embra";
 import { createElement, type ReactNode, useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createControlSignals } from "../controls";

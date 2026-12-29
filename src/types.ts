@@ -1,7 +1,6 @@
-import type { Disposer } from "@embra/disposable";
-import type { ScopeSnapshot } from "@embra/disposable/debug";
-import type { View } from "@embra/dom";
-import type { Readable, Writable } from "@embra/reactivity";
+import type { Disposer, Readable, Scope, Writable } from "embra";
+import type { LeakSnapshot } from "embra/debug";
+import type { View } from "embra/dom";
 
 export type StageLayout = "padded" | "centered" | "fullscreen";
 
@@ -149,6 +148,7 @@ export interface StageCanvasContext {
   readonly stage: string | null;
   readonly scene: string | null;
   readonly colorScheme$: Readable<StageColorScheme>;
+  readonly scope: Scope;
 }
 
 export type SetupResult = void | Disposer | Promise<void> | Promise<Disposer | undefined>;
@@ -317,7 +317,7 @@ export interface StageStatus {
   readonly errors: readonly StageError[];
   readonly leakTracking: LeakTrackingStatus | null;
   readonly leakCount: number | null;
-  readonly leaks: readonly ScopeSnapshot[] | null;
+  readonly leaks: readonly LeakSnapshot[] | null;
 }
 
 export type FileErrorStatus = "load-error" | "timeout" | "invalid-definition";
@@ -340,7 +340,7 @@ export interface SceneCheckResult {
   readonly errors: readonly StageError[];
   readonly leakTracking: LeakTrackingStatus | null;
   readonly leakCount: number | null;
-  readonly leaks: readonly ScopeSnapshot[] | null;
+  readonly leaks: readonly LeakSnapshot[] | null;
 }
 
 export interface CheckReport {

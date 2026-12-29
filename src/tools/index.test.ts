@@ -1,5 +1,5 @@
-import { isView, mount, view } from "@embra/dom";
-import { flush, writable } from "@embra/reactivity";
+import { flush, scope, writable } from "embra";
+import { isView, mount, view } from "embra/dom";
 import { describe, expect, it, vi } from "vitest";
 import { createToolUi } from "../shell/tool-ui";
 import type { StageColorScheme, StageStatus, ToolCanvasContext, ToolShellContext } from "../types";
@@ -8,14 +8,16 @@ import { backgroundTool, dirTool, localeTool, themeTool, viewportTool } from "./
 function makeCanvasCtx(initialScheme: StageColorScheme = "light") {
   const doc = document.implementation.createHTMLDocument("tool-test");
   const colorScheme$ = writable<StageColorScheme>(initialScheme);
+  const s = scope();
   const ctx: ToolCanvasContext = {
     window: { document: doc } as unknown as Window,
     document: doc,
     stage: "demo",
     scene: "Main",
     colorScheme$,
+    scope: s,
   };
-  return Object.assign(ctx, { colorScheme$ });
+  return Object.assign(ctx, { colorScheme$, ownedScope: s });
 }
 
 function makeShellCtx<T>(initial: T, statusOverrides?: Partial<StageStatus>) {
@@ -287,6 +289,14 @@ describe("@embra/stage/tools", () => {
     resolveSlowLoad();
     await new Promise((r) => setTimeout(r, 10));
     expect(canvas4.document.documentElement.getAttribute("data-theme")).toBeNull();
+
+    // Disposing while initial async delegated apply is in-flight cleans up without subscribing
+    const canvasInitialDispose = makeCanvasCtx("dark");
+    const pendingInitial = autoWithLoad.apply?.("slow-auto", canvasInitialDispose);
+    canvasInitialDispose.ownedScope.dispose();
+    resolveSlowLoad();
+    await pendingInitial;
+    expect(canvasInitialDispose.document.documentElement.getAttribute("data-theme")).toBeNull();
 
     // Missing/non-concrete auto targets handled safely
     canvas4.colorScheme$.set("light");

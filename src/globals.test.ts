@@ -1,5 +1,5 @@
-import { el, mount, view } from "@embra/dom";
-import { flush, writable } from "@embra/reactivity";
+import { flush, writable } from "embra";
+import { el, mount, view } from "embra/dom";
 import { describe, expect, it, vi } from "vitest";
 import {
   coerceGlobalValue,

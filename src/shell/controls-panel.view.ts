@@ -1,5 +1,5 @@
-import { bindChecked, bindValue, each, el, type View, type ViewScope, view, when } from "@embra/dom";
-import { derived, type Readable, withSetter } from "@embra/reactivity";
+import { derived, type Readable, withSetter } from "embra";
+import { bindChecked, bindValue, each, el, type View, type ViewScope, view, when } from "embra/dom";
 import type { ControlSchema } from "../types";
 
 export interface ControlsPanelProps {

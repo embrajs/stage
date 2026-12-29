@@ -1,4 +1,4 @@
-import type { ScopeSnapshot } from "@embra/disposable/debug";
+import type { LeakSnapshot } from "embra/debug";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   cloneLeakSnapshots,
@@ -126,30 +126,44 @@ describe("diagnostics", () => {
     defaultCollector.dispose();
   });
 
-  it("reports inactive when leak tracker returns 0 size", async () => {
+  it("reports inactive when leak tracker is inactive or returns 0 size", async () => {
     vi.resetModules();
-    vi.doMock("@embra/disposable/debug", () => ({
-      createLeakTracker: () => ({
+    vi.doMock("embra/debug", () => ({
+      trackLeaks: () => ({
+        active: false,
         size: 0,
         leaks: () => [],
         format: () => "",
         stop() {},
-        [Symbol.dispose]() {},
       }),
     }));
-    const mod = await import("./diagnostics");
-    expect(mod.probeLeakTracking({ scopeLeaks: true })).toBe("inactive");
-    vi.doUnmock("@embra/disposable/debug");
+    const modInactive = await import("./diagnostics");
+    expect(modInactive.probeLeakTracking({ scopeLeaks: true })).toBe("inactive");
+    vi.doUnmock("embra/debug");
+
+    vi.resetModules();
+    vi.doMock("embra/debug", () => ({
+      trackLeaks: () => ({
+        active: true,
+        size: 0,
+        leaks: () => [],
+        format: () => "",
+        stop() {},
+      }),
+    }));
+    const modZero = await import("./diagnostics");
+    expect(modZero.probeLeakTracking({ scopeLeaks: true })).toBe("inactive");
+    vi.doUnmock("embra/debug");
   });
 
-  it("probes leak tracking capability and clones snapshots", () => {
+  it("probes leak tracking capability and clones scope and effect snapshots", () => {
     expect(probeLeakTracking()).toBe("not-applicable");
     expect(probeLeakTracking({ scopeLeaks: false })).toBe("not-applicable");
-    // In Vitest (__DEV__ = true in @embra/disposable? Wait: node_modules/@embra/disposable exports development condition)
+    // In Vitest (node_modules/embra exports development condition)
     const status = probeLeakTracking({ scopeLeaks: true });
     expect(["active", "inactive"]).toContain(status);
 
-    const raw: ScopeSnapshot[] = [
+    const raw: LeakSnapshot[] = [
       {
         name: "Root",
         kind: "scope",
@@ -167,10 +181,23 @@ describe("diagnostics", () => {
           },
         ],
       },
+      {
+        name: "orphanEffect",
+        kind: "watch",
+        disposed: false,
+        createdAt: "at watch",
+      },
+      {
+        name: undefined,
+        kind: "subscribe",
+        disposed: true,
+        disposedAt: "at sub",
+      },
     ];
     const cloned = cloneLeakSnapshots(raw);
     expect(cloned).toEqual(raw);
     expect(cloned[0]).not.toBe(raw[0]);
+    expect(cloned[1]).not.toBe(raw[1]);
   });
 
   it("settles across frames, flushes, and macrotask (including rAF fallback)", async () => {

@@ -1,10 +1,10 @@
-import { el, trackSize, view } from "@embra/dom";
-import { writable } from "@embra/reactivity";
 import { ctrl, defineStage } from "@embra/stage";
+import { writable } from "embra";
+import { el, trackSize, view } from "embra/dom";
 
 export default defineStage({
   title: "Demo/DomCard",
-  description: "Reactive @embra/dom card demo exercising live controls, theme tokens, and responsive width queries.",
+  description: "Reactive embra/dom card demo exercising live controls, theme tokens, and responsive width queries.",
   layout: "centered",
   scenes: {
     Overview: () =>

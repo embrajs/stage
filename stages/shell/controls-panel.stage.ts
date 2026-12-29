@@ -1,6 +1,6 @@
-import { view } from "@embra/dom";
-import { derived, writable } from "@embra/reactivity";
 import { ctrl, defineStage } from "@embra/stage";
+import { derived, writable } from "embra";
+import { view } from "embra/dom";
 import { ControlsPanel } from "../../src/shell/controls-panel.view";
 import type { ControlSchema } from "../../src/types";
 import { resolvePreviewTheme, ShellPreview } from "./preview-host.view";

@@ -1,5 +1,5 @@
-import { el } from "@embra/dom";
-import { flush } from "@embra/reactivity";
+import { flush } from "embra";
+import { el } from "embra/dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CanvasHostHandle } from "./bridge";
 import { ctrl } from "./controls";
@@ -490,17 +490,18 @@ describe("shell UI & createStageApp", () => {
         { source: "load", message: "plain error" },
       ],
       leakTracking: "active",
-      leakCount: 2,
+      leakCount: 3,
       leaks: [
         { name: "BadScope", kind: "scope", disposed: false, size: 1, createdAt: "at test", children: [] },
         { name: undefined, kind: "scopeSet", disposed: false, size: 1, children: [] },
+        { name: "orphanWatch", kind: "watch", disposed: false, createdAt: "at watch" },
       ],
     });
     flush();
     expect(statusPill.hidden).toBe(false);
     expect(statusPill.getAttribute("data-tone")).toBe("fail");
     expect(shadow.querySelector(".status-dot")?.getAttribute("data-tone")).toBe("fail");
-    expect(shadow.querySelectorAll(".diag-error")).toHaveLength(4);
+    expect(shadow.querySelectorAll(".diag-error")).toHaveLength(5);
     expect(statusPill.textContent).toContain("2 err");
 
     // Check remaining status badge variants

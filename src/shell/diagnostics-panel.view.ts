@@ -1,5 +1,5 @@
-import { each, el, match, type View, view, when } from "@embra/dom";
-import { derived, type Readable } from "@embra/reactivity";
+import { derived, type Readable } from "embra";
+import { each, el, match, type View, view, when } from "embra/dom";
 import type { StageStatus } from "../types";
 
 export interface DiagnosticsPanelProps {
@@ -108,7 +108,10 @@ export function DiagnosticsPanel(props: DiagnosticsPanelProps): View<HTMLElement
               { className: "diag-error" },
               ls.h(
                 "div",
-                derived(lk$, (l) => `${l.name ? `${l.name} (${l.kind})` : l.kind} [size=${l.size}]`),
+                derived(lk$, (l) => {
+                  const label = l.name ? `${l.name} (${l.kind})` : l.kind;
+                  return "size" in l ? `${label} [size=${l.size}]` : label;
+                }),
               ),
               ls.h(
                 when(

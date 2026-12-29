@@ -1,6 +1,6 @@
-import { view } from "@embra/dom";
-import { computed, derived, writable } from "@embra/reactivity";
 import { ctrl, defineStage, type StageBrandConfig } from "@embra/stage";
+import { computed, derived, writable } from "embra";
+import { view } from "embra/dom";
 import { Sidebar } from "../../src/shell/sidebar.view";
 import type { ShellTheme, ShellThemeMode, StageMetaState } from "../../src/shell/types";
 import type { NormalizedStageEntry } from "../../src/url";

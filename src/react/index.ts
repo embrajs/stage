@@ -1,5 +1,3 @@
-import { derived, type Owned, type Readable } from "@embra/reactivity";
-import { useValue } from "@embra/reactivity/react";
 import {
   type ControlValues,
   createDefineStage,
@@ -10,6 +8,8 @@ import {
   type RenderParams,
   type StageGlobals,
 } from "@embra/stage";
+import { derived, type Owned, type Readable } from "embra";
+import { useValue } from "embra/react";
 import {
   Component,
   type ComponentType,

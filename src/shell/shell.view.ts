@@ -1,6 +1,5 @@
-import { scopeOne, timeout } from "@embra/disposable";
-import { trackPointerDrag, trackSize, type View, view, when } from "@embra/dom";
-import { derived, writable } from "@embra/reactivity";
+import { derived, scopeOne, timeout, writable } from "embra";
+import { trackPointerDrag, trackSize, type View, view, when } from "embra/dom";
 import type { NormalizedStageEntry } from "../url";
 import { ControlsPanel } from "./controls-panel.view";
 import { DiagnosticsPanel } from "./diagnostics-panel.view";

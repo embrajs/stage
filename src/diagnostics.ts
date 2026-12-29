@@ -1,5 +1,5 @@
-import { scope } from "@embra/disposable";
-import { createLeakTracker, type ScopeSnapshot } from "@embra/disposable/debug";
+import { scope } from "embra";
+import { type LeakSnapshot, type ScopeSnapshot, trackLeaks } from "embra/debug";
 import type { LeakTrackingStatus, RendererCapabilities, StageError } from "./types";
 
 export function toStageError(source: StageError["source"], value: unknown): StageError {
@@ -120,7 +120,10 @@ export function probeLeakTracking(capabilities?: RendererCapabilities): LeakTrac
   if (!capabilities?.scopeLeaks) {
     return "not-applicable";
   }
-  const tracker = createLeakTracker();
+  const tracker = trackLeaks();
+  if (!tracker.active) {
+    return "inactive";
+  }
   const probeScope = scope({ name: "stage:probe" });
   try {
     return tracker.size > 0 ? "active" : "inactive";
@@ -130,19 +133,32 @@ export function probeLeakTracking(capabilities?: RendererCapabilities): LeakTrac
   }
 }
 
-export function cloneLeakSnapshot(node: ScopeSnapshot): ScopeSnapshot {
+function cloneScopeSnapshot(node: ScopeSnapshot): ScopeSnapshot {
   return {
     name: node.name,
     kind: node.kind,
     disposed: node.disposed,
     size: node.size,
-    children: node.children.map(cloneLeakSnapshot),
+    children: node.children.map(cloneScopeSnapshot),
     ...(node.createdAt !== undefined ? { createdAt: node.createdAt } : {}),
     ...(node.disposedAt !== undefined ? { disposedAt: node.disposedAt } : {}),
   };
 }
 
-export function cloneLeakSnapshots(nodes: readonly ScopeSnapshot[]): ScopeSnapshot[] {
+export function cloneLeakSnapshot(node: LeakSnapshot): LeakSnapshot {
+  if ("children" in node) {
+    return cloneScopeSnapshot(node);
+  }
+  return {
+    name: node.name,
+    kind: node.kind,
+    disposed: node.disposed,
+    ...(node.createdAt !== undefined ? { createdAt: node.createdAt } : {}),
+    ...(node.disposedAt !== undefined ? { disposedAt: node.disposedAt } : {}),
+  };
+}
+
+export function cloneLeakSnapshots(nodes: readonly LeakSnapshot[]): LeakSnapshot[] {
   return nodes.map(cloneLeakSnapshot);
 }
 

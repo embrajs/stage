@@ -1,6 +1,6 @@
-import { view } from "@embra/dom";
-import { derived, writable } from "@embra/reactivity";
 import { ctrl, defineStage } from "@embra/stage";
+import { derived, writable } from "embra";
+import { view } from "embra/dom";
 import { ControlsPanel } from "../../src/shell/controls-panel.view";
 import { SceneNotes } from "../../src/shell/scene-notes.view";
 import type { ControlSchema } from "../../src/types";

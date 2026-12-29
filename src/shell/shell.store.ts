@@ -1,6 +1,5 @@
-import { type Disposer, type OwnedScope, scope } from "@embra/disposable";
-import { listen } from "@embra/dom";
-import { batch, computed, derived, type Readable, writable } from "@embra/reactivity";
+import { batch, computed, type Disposer, derived, type OwnedScope, type Readable, scope, writable } from "embra";
+import { listen } from "embra/dom";
 import { type CanvasHostHandle, registerHostBridgeChannel } from "../bridge";
 import { discoverStages, runCheck } from "../check";
 import { diffNonDefaultControls, resolveControlValues } from "../controls";

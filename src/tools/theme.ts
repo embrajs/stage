@@ -1,5 +1,5 @@
-import type { Disposer } from "@embra/disposable";
 import { defineTool, type SetupResult, type StageIcon, type StageTool, type ToolCanvasContext } from "@embra/stage";
+import { type Disposer, scope, scopeOne } from "embra";
 
 export type ThemeValue = "light" | "dark";
 
@@ -237,38 +237,43 @@ export function themeTool(
         return applyConcrete(entry, ctx);
       }
 
+      const autoScope = ctx.scope.use(scope());
+      const active = autoScope.use(scopeOne());
       let activeTarget = getConcrete(ctx.colorScheme$.get() === "dark" ? entry.dark : entry.light);
-      let activeDispose: Disposer | undefined = activeTarget ? await applyConcrete(activeTarget, ctx) : undefined;
-      let disposed = false;
-      let seq = 0;
 
-      const unsub = ctx.colorScheme$.subscribe(
-        (scheme) => {
-          const nextTarget = getConcrete(scheme === "dark" ? entry.dark : entry.light);
-          if (nextTarget === activeTarget) return;
-          activeDispose?.();
-          activeDispose = undefined;
-          activeTarget = nextTarget;
-          if (!nextTarget) return;
-          const runSeq = ++seq;
-          void applyConcrete(nextTarget, ctx).then((cleanup) => {
-            if (disposed || runSeq !== seq) {
-              cleanup();
-            } else {
-              activeDispose = cleanup;
-            }
-          });
-        },
-        { sync: true, immediate: false },
-      );
-
-      return () => {
-        disposed = true;
-        seq += 1;
-        unsub();
-        activeDispose?.();
-        activeDispose = undefined;
+      const activate = async (target: NormalizedConcreteTheme): Promise<void> => {
+        const concreteScope = active.use(scope());
+        const cleanup = await applyConcrete(target, { ...ctx, scope: concreteScope });
+        if (concreteScope.disposed) {
+          cleanup();
+        } else {
+          concreteScope.use(cleanup);
+        }
       };
+
+      if (activeTarget) {
+        await activate(activeTarget);
+      }
+
+      if (!autoScope.disposed) {
+        autoScope.use(
+          ctx.colorScheme$.subscribe(
+            (scheme) => {
+              const nextTarget = getConcrete(scheme === "dark" ? entry.dark : entry.light);
+              if (nextTarget === activeTarget) return;
+              activeTarget = nextTarget;
+              if (!nextTarget) {
+                active.flush();
+                return;
+              }
+              void activate(nextTarget);
+            },
+            { sync: true, immediate: false },
+          ),
+        );
+      }
+
+      return autoScope.dispose;
     },
     render: (ctx) => {
       const triggerIcon = options?.icon === undefined ? "eclipse" : options.icon;

@@ -1,13 +1,12 @@
-import type { MountTarget } from "@embra/dom";
-import { view } from "@embra/dom";
-import { derived, flush, writable } from "@embra/reactivity";
+import { derived, flush, writable } from "embra";
+import { type MountTarget, view } from "embra/dom";
 import { describe, expect, it } from "vitest";
 import { createControlSignals, ctrl } from "./controls";
 import { defineStage, domRenderer } from "./dom-renderer";
 import type { StageGlobals } from "./types";
 
 describe("domRenderer", () => {
-  it("mounts @embra/dom views, updates reactively, flushes, and disposes", () => {
+  it("mounts embra/dom views, updates reactively, flushes, and disposes", () => {
     const container = document.createElement("div");
     const schema = {
       label: ctrl.text("Hello"),

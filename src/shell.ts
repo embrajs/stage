@@ -1,4 +1,4 @@
-import { bindAttr, mount } from "@embra/dom";
+import { bindAttr, mount } from "embra/dom";
 import { createShellStore } from "./shell/shell.store";
 import { Shell } from "./shell/shell.view";
 import { SHELL_STYLES } from "./shell/styles";

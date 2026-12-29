@@ -1,5 +1,5 @@
-import { type View, view, when } from "@embra/dom";
-import { computed, derived, type Readable, writable } from "@embra/reactivity";
+import { computed, derived, type Readable, writable } from "embra";
+import { type View, view, when } from "embra/dom";
 
 export interface SceneNotesProps {
   readonly description$: Readable<string>;

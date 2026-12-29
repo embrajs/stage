@@ -1,5 +1,5 @@
-import { type MountTarget, mount } from "@embra/dom";
-import { flush } from "@embra/reactivity";
+import { flush } from "embra";
+import { type MountTarget, mount } from "embra/dom";
 import { createDefineStage } from "./define";
 import type { ControlValues, Renderer, RendererContext, RendererSession, RenderParams } from "./types";
 

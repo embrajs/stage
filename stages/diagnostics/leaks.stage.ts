@@ -1,6 +1,6 @@
-import { scope } from "@embra/disposable";
-import { el, view } from "@embra/dom";
 import { defineStage } from "@embra/stage";
+import { scope } from "embra";
+import { el, view } from "embra/dom";
 
 export default defineStage({
   title: "Diagnostics/FailureCases",

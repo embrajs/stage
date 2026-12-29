@@ -1,5 +1,5 @@
-import { cls, el, isView, match, type View, type ViewScope, view } from "@embra/dom";
-import { derived, type Readable } from "@embra/reactivity";
+import { derived, type Readable } from "embra";
+import { cls, el, isView, match, type View, type ViewScope, view } from "embra/dom";
 import type {
   BuiltinStageIcon,
   StageIcon,

@@ -1,4 +1,4 @@
-import { batch, type Owned, type Writable, withSetter, writable } from "@embra/reactivity";
+import { batch, type Owned, type Writable, withSetter, writable } from "embra";
 import type {
   BoolControlDef,
   ControlDef,

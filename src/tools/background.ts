@@ -1,6 +1,6 @@
-import { el } from "@embra/dom";
-import { derived } from "@embra/reactivity";
 import { defineTool, type StageIcon, type StageTool } from "@embra/stage";
+import { derived } from "embra";
+import { el } from "embra/dom";
 
 export type BackgroundPresetId = "default" | "light" | "dark" | "grid";
 

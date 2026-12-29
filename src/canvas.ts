@@ -1,7 +1,6 @@
-import type { Disposer } from "@embra/disposable";
-import { createLeakTracker, type LeakTracker, type ScopeSnapshot } from "@embra/disposable/debug";
-import { listen } from "@embra/dom";
-import { writable } from "@embra/reactivity";
+import { scope, scopeMap, writable } from "embra";
+import { type LeakSnapshot, type LeakTracker, trackLeaks } from "embra/debug";
+import { listen } from "embra/dom";
 import {
   type CanvasHostHandle,
   type DiscoveredStageMeta,
@@ -275,24 +274,28 @@ export async function runCanvasMode(
     preMountErrors.push({ source: "load", message: "Missing target container element." });
   }
 
+  const hostScope = scope();
   const baselineGlobals = getBaselineGlobals(statefulTools, stageDef?.globals, activeScene?.globals);
   let globalValues: Record<string, unknown> = { ...baselineGlobals };
-  const globals$ = writable<StageGlobals>({ ...baselineGlobals });
+  const globals$ = hostScope.use(writable<StageGlobals>({ ...baselineGlobals }));
   const mql = currentWindow.matchMedia?.("(prefers-color-scheme: dark)");
-  const colorScheme$ = writable<StageColorScheme>(mql?.matches ? "dark" : "light");
+  const colorScheme$ = hostScope.use(writable<StageColorScheme>(mql?.matches ? "dark" : "light"));
   if (!bridgeChannel && mql) {
-    listen(mql, "change", (e) => {
-      colorScheme$.set(e.matches ? "dark" : "light");
-    });
+    hostScope.use(
+      listen(mql, "change", (e) => {
+        colorScheme$.set(e.matches ? "dark" : "light");
+      }),
+    );
   }
-  const canvasCtx: StageCanvasContext = {
+  const setupScope = hostScope.use(scope());
+  const toolScopes = hostScope.use(scopeMap<string>());
+  const baseCanvasCtx: Omit<StageCanvasContext, "scope"> = {
     window: currentWindow,
     document: doc,
     stage: stageEntry?.id ?? parsed.stage,
     scene: activeScene?.name ?? parsed.scene,
     colorScheme$,
   };
-  const toolDisposers = new Map<string, Disposer>();
   const appliedValues = new Map<string, unknown>();
 
   const applyToolValues = async (nextValues: Readonly<Record<string, unknown>>, forceAll: boolean): Promise<void> => {
@@ -301,21 +304,22 @@ export async function runCanvasMode(
       if (!forceAll && appliedValues.has(tool.id) && Object.is(appliedValues.get(tool.id), nextVal)) {
         continue;
       }
-      const prevDisposer = toolDisposers.get(tool.id);
-      if (prevDisposer) {
-        toolDisposers.delete(tool.id);
-        try {
-          prevDisposer();
-        } catch (error) {
-          preMountErrors.push(toStageError("load", error));
-        }
+      try {
+        toolScopes.flush(tool.id);
+      } catch (error) {
+        preMountErrors.push(toStageError("load", error));
       }
       appliedValues.set(tool.id, nextVal);
       if (tool.apply) {
+        const toolScope = toolScopes.use(tool.id, scope());
         try {
-          const disposer = await tool.apply(nextVal, canvasCtx);
+          const disposer = await tool.apply(nextVal, { ...baseCanvasCtx, scope: toolScope });
           if (typeof disposer === "function") {
-            toolDisposers.set(tool.id, disposer);
+            if (toolScope.disposed) {
+              disposer();
+            } else {
+              toolScope.use(disposer);
+            }
           }
         } catch (error) {
           preMountErrors.push(toStageError("load", error));
@@ -330,7 +334,7 @@ export async function runCanvasMode(
   let activeTracker: LeakTracker | null = null;
   let leakTracking: LeakTrackingStatus | null = null;
   let leakCount: number | null = null;
-  let leaks: ScopeSnapshot[] | null = null;
+  let leaks: LeakSnapshot[] | null = null;
   let controlValues: Record<string, unknown> = activeScene ? getDefaultControlValues(activeScene.controls) : {};
 
   const getStatus = (): StageStatus => ({
@@ -410,7 +414,7 @@ export async function runCanvasMode(
       notifyStatus?.();
     });
 
-    activeTracker = nextTracking === "active" ? createLeakTracker() : null;
+    activeTracker = nextTracking === "active" ? trackLeaks({ exclude: [hostScope] }) : null;
     let mountError: unknown = null;
     try {
       session = stageDef.renderer.mount(container, activeScene.render, {
@@ -470,15 +474,35 @@ export async function runCanvasMode(
     return getStatus();
   };
 
+  let resolveInit!: () => void;
+  const initReady = new Promise<void>((resolve) => {
+    resolveInit = resolve;
+  });
+
   const hostHandle: CanvasHostHandle = {
-    setControls: set,
-    setGlobals,
+    setControls: async (patch) => {
+      await initReady;
+      return set(patch);
+    },
+    setGlobals: async (values) => {
+      await initReady;
+      return setGlobals(values);
+    },
     setColorScheme: (scheme) => {
       colorScheme$.set(scheme);
     },
-    mount,
-    unmount,
-    status: async () => getStatus(),
+    mount: async () => {
+      await initReady;
+      return mount();
+    },
+    unmount: async () => {
+      await initReady;
+      return unmount();
+    },
+    status: async () => {
+      await initReady;
+      return getStatus();
+    },
   };
 
   if (bridgeChannel && currentWindow.addEventListener) {
@@ -554,7 +578,10 @@ export async function runCanvasMode(
 
   if (preMountErrors.length === 0 && options.setup) {
     try {
-      await options.setup(canvasCtx);
+      const setupDisposer = await options.setup({ ...baseCanvasCtx, scope: setupScope });
+      if (typeof setupDisposer === "function") {
+        setupScope.use(setupDisposer);
+      }
     } catch (error) {
       preMountErrors.push(toStageError("load", error));
     }
@@ -563,6 +590,7 @@ export async function runCanvasMode(
   if (preMountErrors.length === 0) {
     await applyToolValues(globalValues, true);
   }
+  resolveInit();
 
   const api: StageGlobalApi = {
     list: deps.list,

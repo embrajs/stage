@@ -1,6 +1,6 @@
-import { view } from "@embra/dom";
-import { derived } from "@embra/reactivity";
 import { defineTool, type StageIcon, type StageTool } from "@embra/stage";
+import { derived } from "embra";
+import { view } from "embra/dom";
 
 export interface ViewportPreset {
   readonly label: string;

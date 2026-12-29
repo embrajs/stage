@@ -1,5 +1,3 @@
-import { listen, view } from "@embra/dom";
-import { derived, type Readable, type Writable, writable } from "@embra/reactivity";
 import {
   ctrl,
   defineStage,
@@ -9,6 +7,8 @@ import {
   type ToolShellContext,
 } from "@embra/stage";
 import { backgroundTool, dirTool, localeTool, themeTool, viewportTool } from "@embra/stage/tools";
+import { derived, type Readable, type Writable, writable } from "embra";
+import { listen, view } from "embra/dom";
 import { createToolUi } from "../../src/shell/tool-ui";
 import { Toolbar } from "../../src/shell/toolbar.view";
 import { resolvePreviewTheme, ShellPreview } from "./preview-host.view";

@@ -1,5 +1,5 @@
-import { el, isView, listen, match, trackSize, type View, view } from "@embra/dom";
-import { derived, flush, type Readable, writable } from "@embra/reactivity";
+import { derived, flush, type Readable, writable } from "embra";
+import { el, isView, listen, match, trackSize, type View, view } from "embra/dom";
 import { normalizeSlotGroups } from "../globals";
 import type { StageStatus, StageTool, ToolbarConfig, ToolbarSlotEntry, ToolShellContext } from "../types";
 import { computeToolbarLayout, type ToolbarLayoutItem, type ToolbarSlotName } from "./toolbar-layout";

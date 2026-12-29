@@ -1,5 +1,5 @@
-import { el, mount } from "@embra/dom";
-import { derived, flush, type Readable, writable } from "@embra/reactivity";
+import { derived, flush, type Readable, writable } from "embra";
+import { el, mount } from "embra/dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineTool } from "../globals";
 import { backgroundTool, dirTool, themeTool, viewportTool } from "../tools/index";

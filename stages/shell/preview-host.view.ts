@@ -1,6 +1,6 @@
-import { el, mount, type View, view } from "@embra/dom";
-import { computed, type Readable } from "@embra/reactivity";
 import type { SceneRenderContext } from "@embra/stage";
+import { computed, type Readable } from "embra";
+import { el, mount, type View, view } from "embra/dom";
 import { SHELL_STYLES } from "../../src/shell/styles";
 import type { ShellTheme } from "../../src/shell/types";
 

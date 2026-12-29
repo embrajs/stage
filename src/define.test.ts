@@ -1,5 +1,5 @@
-import type { MountTarget, View } from "@embra/dom";
-import type { Writable } from "@embra/reactivity";
+import type { Writable } from "embra";
+import type { MountTarget, View } from "embra/dom";
 import { describe, expect, it } from "vitest";
 import { ctrl } from "./controls";
 import { createDefineStage, isStageDefinition, validateStageModule } from "./define";

@@ -5,7 +5,7 @@ import { stagePlugin } from "../src/vite/index.ts";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const embraRoot = fileURLToPath(new URL("../../", import.meta.url));
-const dedupe = ["@embra/disposable", "@embra/dom", "@embra/reactivity"];
+const dedupe = ["embra"];
 
 export default defineConfig(({ command }) => ({
   base: "./",

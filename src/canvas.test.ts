@@ -1,5 +1,5 @@
-import { scope } from "@embra/disposable";
-import { el, view } from "@embra/dom";
+import { scope } from "embra";
+import { el, view } from "embra/dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type CanvasReadyResult, type CanvasSceneSchemaPayload, registerHostBridgeChannel } from "./bridge";
 import { runCanvasMode } from "./canvas";
@@ -200,6 +200,7 @@ describe("canvas runtime", () => {
         fn({ matches: true } as MediaQueryListEvent);
       }
       expect(ctx.colorScheme$.get()).toBe("dark");
+      return () => {};
     });
     const styleLoad = vi.fn(async () => {});
     const options: StageAppConfig = {
@@ -735,5 +736,159 @@ describe("canvas runtime", () => {
       winDefer,
     );
     expect((await deferBox.current?.setGlobals({ theme: "dark" }))?.globals).toEqual({ theme: "dark" });
+  });
+
+  it("waits for async setup and tool apply before hostHandle mount/unmount starts leak tracking", async () => {
+    const parentWin = {} as unknown as Window;
+    const validStage = defineStage({
+      scenes: {
+        Main: () => view((s) => s.h("div", "ready")),
+      },
+    });
+    let releaseLoad!: () => void;
+    const loadGate = new Promise<void>((resolve) => {
+      releaseLoad = resolve;
+    });
+    const order: string[] = [];
+
+    let handlePromise!: Promise<StageStatus>;
+    registerHostBridgeChannel(
+      "defer-async-tool",
+      {
+        async onCanvasReady(_payload, handle) {
+          handlePromise = (async () => {
+            await handle.status();
+            order.push("before-mount");
+            await handle.mount();
+            return handle.unmount();
+          })();
+          return { deferMount: true };
+        },
+      },
+      parentWin,
+    );
+
+    const win = createTestWindow("?canvas=1&embedded=1&frame=defer-async-tool&stage=ok", parentWin);
+    const target = win.document.createElement("div");
+    win.document.body.appendChild(target);
+
+    const runPromise = runCanvasMode(
+      target,
+      {
+        stages: { "./ok.stage.ts": async () => ({ default: validStage }) },
+        toolbar: {
+          start: [
+            themeTool([
+              { id: "auto", label: "Auto", light: "light", dark: "dark" },
+              {
+                id: "light",
+                label: "Light",
+                load: async () => {
+                  await loadGate;
+                  order.push("tool-loaded");
+                },
+              },
+              { id: "dark", label: "Dark" },
+            ]),
+          ],
+        },
+      },
+      normalizeStageEntries({ "./ok.stage.ts": async () => ({ default: validStage }) }),
+      parseStageUrl(win.location.search),
+      { list: vi.fn(), check: vi.fn() },
+      win,
+    );
+
+    // Flush microtasks so onCanvasReady has fired while themeTool.load is still pending
+    await Promise.resolve();
+    await Promise.resolve();
+    releaseLoad();
+
+    await runPromise;
+    const finalStatus = await handlePromise;
+    expect(order).toEqual(["tool-loaded", "before-mount"]);
+    expect(finalStatus.leakTracking).toBe("active");
+    expect(finalStatus.leakCount).toBe(0);
+    expect(finalStatus.leaks).toEqual([]);
+  });
+
+  it("excludes host tool scopes during live theme auto switch while still catching scene leaks, and disposes stale async tools", async () => {
+    const parentWin = {} as unknown as Window;
+    const staleDisposer = vi.fn();
+    let releaseSlow!: () => void;
+    const slowGate = new Promise<void>((resolve) => {
+      releaseSlow = resolve;
+    });
+    const slowTool = defineTool({
+      id: "slow",
+      initial: "a",
+      apply: async (val) => {
+        if (val === "b") {
+          await slowGate;
+          return staleDisposer;
+        }
+        return undefined;
+      },
+      render: () => null,
+    });
+
+    const stage = defineStage({
+      scenes: {
+        Main: () => view((s) => s.h("div", "mounted")),
+      },
+    });
+
+    let canvasHandle!: {
+      setGlobals(v: Readonly<Record<string, unknown>>): Promise<StageStatus>;
+      setColorScheme?(s: "light" | "dark"): void;
+      unmount(): Promise<StageStatus>;
+    };
+    registerHostBridgeChannel(
+      "live-theme-auto",
+      {
+        async onCanvasReady(_payload, handle) {
+          canvasHandle = handle;
+          return { globals: { theme: "dark", slow: "a" }, colorScheme: "light" };
+        },
+      },
+      parentWin,
+    );
+
+    const win = createTestWindow("?canvas=1&embedded=1&frame=live-theme-auto&stage=ok", parentWin);
+    const target = win.document.createElement("div");
+    win.document.body.appendChild(target);
+
+    await runCanvasMode(
+      target,
+      {
+        setup: () => {},
+        stages: { "./ok.stage.ts": async () => ({ default: stage }) },
+        toolbar: { start: [themeTool({ auto: true }), slowTool] },
+      },
+      normalizeStageEntries({ "./ok.stage.ts": async () => ({ default: stage }) }),
+      parseStageUrl(win.location.search),
+      { list: vi.fn(), check: vi.fn() },
+      win,
+    );
+
+    // Live switch dark -> auto while mounted + colorScheme$ flip + overlapping slow tool replacement
+    await canvasHandle.setGlobals({ theme: "auto" });
+    expect(win.document.documentElement.getAttribute("data-theme")).toBe("light");
+    canvasHandle.setColorScheme?.("dark");
+    await new Promise((r) => setTimeout(r, 10));
+    expect(win.document.documentElement.getAttribute("data-theme")).toBe("dark");
+
+    const pendingB = canvasHandle.setGlobals({ slow: "b" });
+    await Promise.resolve();
+    const pendingC = canvasHandle.setGlobals({ slow: "c" });
+    await pendingC;
+    releaseSlow();
+    await pendingB;
+    expect(staleDisposer).toHaveBeenCalledTimes(1);
+
+    const afterUnmount = await canvasHandle.unmount();
+    expect(afterUnmount.leakTracking).toBe("active");
+    expect(afterUnmount.leakCount).toBe(0);
+    expect(afterUnmount.leaks).toEqual([]);
   });
 });

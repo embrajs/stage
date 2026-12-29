@@ -1,7 +1,7 @@
-import { bindAttr, bindValue, each, el, listen, match, type View, type ViewScope, view, when } from "@embra/dom";
-import { computed, derived, type Readable, type Writable, writable } from "@embra/reactivity";
 import { HoverGroup, Tooltip, VirtualTree } from "@embra/ui";
 import type { FlatTreeNode, TreeItem } from "@embra/ui/primitives";
+import { computed, derived, type Readable, type Writable, writable } from "embra";
+import { bindAttr, bindValue, each, el, listen, match, type View, type ViewScope, view, when } from "embra/dom";
 import logoSvg from "../../assets/logo.svg?raw";
 import type { StageBrandConfig } from "../types";
 import type { NormalizedStageEntry } from "../url";

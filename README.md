@@ -19,7 +19,7 @@ Isolated component workbench for developing and verifying UI, built for AI agent
 - **Agent-first verification loop**: Agents can mount, exercise, and tear down components in a real browser to verify runtime behavior and catch resource leaks.
 - **Effortless human-to-agent handoff**: Review UI visually, tweak state or viewport live, and pass the exact repro context back to an agent in one click.
 - **True style and viewport isolation**: Workbench chrome never bleeds into your components, and scenes render in real document viewports so media queries and unstyled checks stay accurate.
-- **Framework-agnostic by design**: Works with `@embra/dom`, React, or custom renderers side by side in the same workbench.
+- **Framework-agnostic by design**: Works with `embra/dom`, React, or custom renderers side by side in the same workbench.
 - **Fits your existing dev setup**: Mounts in any plain HTML page to reuse your own dev server, CSS pipeline, and HMR with no second build system.
 
 ## Install
@@ -28,11 +28,11 @@ Isolated component workbench for developing and verifying UI, built for AI agent
 npm add -D @embra/stage
 ```
 
-| Entry Point          | Exports                                                                                                        | Notes                                                                                     |
-| -------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `@embra/stage`       | `createStageApp`, `defineStage`, `createDefineStage`, `defineTool`, `ctrl`, `domRenderer`, `isStageDefinition` | Core browser runtime + DOM renderer (native Node / `{ el, dispose }` / `@embra/dom` View) |
-| `@embra/stage/tools` | `themeTool`, `backgroundTool`, `dirTool`, `localeTool`, `viewportTool`                                         | Built-in tree-shakable toolbar slot plugins                                               |
-| `@embra/stage/react` | `defineStage`, `reactRenderer`, `createReactRenderer`, `ctrl`, `createDefineStage`                             | Optional peer deps: `react`, `react-dom` (`>=18`)                                         |
+| Entry Point          | Exports                                                                                                        | Notes                                                                                    |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `@embra/stage`       | `createStageApp`, `defineStage`, `createDefineStage`, `defineTool`, `ctrl`, `domRenderer`, `isStageDefinition` | Core browser runtime + DOM renderer (native Node / `{ el, dispose }` / `embra/dom` View) |
+| `@embra/stage/tools` | `themeTool`, `backgroundTool`, `dirTool`, `localeTool`, `viewportTool`                                         | Built-in tree-shakable toolbar slot plugins                                              |
+| `@embra/stage/react` | `defineStage`, `reactRenderer`, `createReactRenderer`, `ctrl`, `createDefineStage`                             | Optional peer deps: `react`, `react-dom` (`>=18`)                                        |
 
 ## Quick Start
 
@@ -97,7 +97,7 @@ Keep `import.meta.glob` lazy (without `{ eager: true }`) so Shell windows never 
 Stage files focus on your component scenes and controls—global `layout`, theme stylesheets, `setup`, and toolbar state are inherited automatically from `stages/main.ts`:
 
 ```ts
-import { view } from "@embra/dom";
+import { view } from "embra/dom";
 import { ctrl, defineStage } from "@embra/stage";
 import { Button } from "../src/button.view";
 
@@ -126,7 +126,7 @@ export default defineStage({
 });
 ```
 
-`defineStage` from `@embra/stage` mounts any `@embra/dom` `View`, native DOM `Node` (including Web Components), or plain `{ el, dispose }` object. Scene controls are reactive signals passed into `render(controls, ctx)`. For React components, see [React (`@embra/stage/react`)](#react-embrastagereact).
+`defineStage` from `@embra/stage` mounts any `embra/dom` `View`, native DOM `Node` (including Web Components), or plain `{ el, dispose }` object. Scene controls are reactive signals passed into `render(controls, ctx)`. For React components, see [React (`@embra/stage/react`)](#react-embrastagereact).
 
 ### 3. Run & Verify
 
@@ -141,16 +141,16 @@ Shared defaults belong in `createStageApp(config)` (separated cleanly from `app.
 Global (createStageApp)  ->  Stage (defineStage)  ->  Scene  ->  URL / Interactive
 ```
 
-| Option      | Type                                       | Description                                                                              |
-| ----------- | ------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| `stages`    | `Readonly<Record<string, StageLoader>>`    | Lazy module map, typically `import.meta.glob("./**/*.stage.{ts,tsx}")`                   |
-| `root`      | `string`                                   | Optional prefix stripped when deriving stage IDs (for stages stored outside `stages/`)   |
-| `brand`     | `{ title?, logo?, href? }`                 | Sidebar top brand header (defaults to `"Embra Stages"` + Stage logo; `logo: null` hides) |
-| `layout`    | `"padded" \| "centered" \| "fullscreen"`   | Default container layout inherited by all stages & scenes (defaults to `"padded"`)       |
-| `viewport`  | `number \| { width?, height? }`            | Default canvas viewport size when no URL override is present                             |
-| `setup`     | `(ctx: StageCanvasContext) => SetupResult` | Global Canvas/Check setup run before `LeakTracker` starts; may return a `Disposer`       |
-| `toolbar`   | `{ start?, center?, end? }`                | Toolbar slots populated with `@embra/stage/tools` or custom `defineTool` entries         |
-| `timeoutMs` | `number`                                   | Per-phase timeout for discovery, load, mount, and unmount checks                         |
+| Option      | Type                                       | Description                                                                                                                        |
+| ----------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `stages`    | `Readonly<Record<string, StageLoader>>`    | Lazy module map, typically `import.meta.glob("./**/*.stage.{ts,tsx}")`                                                             |
+| `root`      | `string`                                   | Optional prefix stripped when deriving stage IDs (for stages stored outside `stages/`)                                             |
+| `brand`     | `{ title?, logo?, href? }`                 | Sidebar top brand header (defaults to `"Embra Stages"` + Stage logo; `logo: null` hides)                                           |
+| `layout`    | `"padded" \| "centered" \| "fullscreen"`   | Default container layout inherited by all stages & scenes (defaults to `"padded"`)                                                 |
+| `viewport`  | `number \| { width?, height? }`            | Default canvas viewport size when no URL override is present                                                                       |
+| `setup`     | `(ctx: StageCanvasContext) => SetupResult` | Global Canvas/Check setup (`ctx.scope` is owned by the canvas host and excluded from scene leak tracking); may return a `Disposer` |
+| `toolbar`   | `{ start?, center?, end? }`                | Toolbar slots populated with `@embra/stage/tools` or custom `defineTool` entries                                                   |
+| `timeoutMs` | `number`                                   | Per-phase timeout for discovery, load, mount, and unmount checks                                                                   |
 
 `app.mount(target)` accepts an `HTMLElement`, a CSS selector `string` (such as `"#app"`), or `null` (headless Check/test usage), returning `Promise<StageGlobalApi>`.
 
@@ -258,7 +258,7 @@ All control keys are strictly whitelisted against the active scene schema; non-d
 Most stages should only specify `title`, `scenes`, and `controls` (plus optional `description` for component design intent on the stage or scene-specific notes on a scene). Override global defaults on a specific stage or scene only when that component genuinely requires a different environment:
 
 ```ts
-import { derived } from "@embra/reactivity";
+import { derived } from "embra";
 import { defineStage } from "@embra/stage";
 import { AppShell } from "../src/app-shell.view";
 import { BrandMark } from "../src/brand-mark.view";
@@ -370,7 +370,7 @@ Available in both Shell and Canvas windows (all methods return a `Promise`):
 | `mount()` / `unmount()` | Mounts/unmounts the active scene; `unmount()` finalizes `leakCount` and `leaks`                          |
 | `check(options?)`       | Programmatic check runner matching `?check=1` report format                                              |
 
-`leakTracking` probes whether `@embra/disposable/debug` tracking is active in the current build (`"active"` in dev for DOM stages, `"inactive"` in production builds where dev diagnostics are pruned, and `"not-applicable"` for React/non-scope renderers). In the Shell UI, runtime errors are captured automatically and surface in the top-right badge and **Diagnostics** panel; use the header mount/unmount toggle in **Diagnostics** to settle and inspect leak snapshots interactively, or **Copy for Agent** in the toolbar to export the current state and repro links.
+`leakTracking` probes whether `embra/debug` tracking is active in the current build (`"active"` in dev for DOM stages, `"inactive"` in production builds where dev diagnostics are pruned, and `"not-applicable"` for React/non-scope renderers). In the Shell UI, runtime errors are captured automatically and surface in the top-right badge and **Diagnostics** panel; use the header mount/unmount toggle in **Diagnostics** to settle and inspect leak snapshots interactively, or **Copy for Agent** in the toolbar to export the current state and repro links.
 
 ## Design Contracts
 
