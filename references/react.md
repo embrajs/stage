@@ -19,8 +19,8 @@
 - **Scene object**: `render(args, controls, ctx) => ReactNode`:
   - `args`: shallow-compared plain snapshot of current control values (re-renders automatically when controls change).
   - `controls`: raw `Writable<T>` control signals (use when component interactions should write back to Inspector).
-  - `ctx`: `{ globals$, colorScheme$ }` reactive `Readable`s. Prefer consuming `globals` via the shared `wrapper`, or subscribe inside a React component with `useValue` from `@embra/reactivity/react`.
-- **Diagnostics & leak tracking**: `leakTracking` reports `"not-applicable"` (`leakCount: null`, `leaks: null`) because React hooks/effects are not owned by `@embra/disposable`. `?check=1` still verifies module load, mount, render errors (`StageErrorBoundary`), console errors, and clean unmount.
+  - `ctx`: `{ globals$, colorScheme$ }` reactive `Readable`s. Prefer consuming `globals` via the shared `wrapper`, or subscribe inside a React component with `useValue` from `embra/react`.
+- **Diagnostics & leak tracking**: `leakTracking` reports `"not-applicable"` (`leakCount: null`, `leaks: null`) because React hooks/effects are not owned by `embra`. `?check=1` still verifies module load, mount, render errors (`StageErrorBoundary`), console errors, and clean unmount.
 
 ## Writing a React Stage
 

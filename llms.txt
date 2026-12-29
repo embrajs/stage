@@ -6,12 +6,12 @@ For exact TypeScript signatures and JSDoc, read `node_modules/@embra/stage/dist/
 
 ## Entry Points
 
-| Entry Point          | Key Exports                                                                                                    | Notes                                                                               |
-| -------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `@embra/stage`       | `createStageApp`, `defineStage`, `createDefineStage`, `defineTool`, `ctrl`, `domRenderer`, `isStageDefinition` | Core runtime + DOM renderer (`@embra/dom` `View`, native `Node`, `{ el, dispose }`) |
-| `@embra/stage/tools` | `themeTool`, `backgroundTool`, `dirTool`, `localeTool`, `viewportTool`                                         | Tree-shakable toolbar slot plugins                                                  |
-| `@embra/stage/react` | `defineStage`, `reactRenderer`, `createReactRenderer`, `ctrl`, `createDefineStage`                             | Optional peer deps: `react`, `react-dom` (`>=18`)                                   |
-| `@embra/stage/vite`  | `stagePlugin`                                                                                                  | Optional Vite plugin (`vite >=8`) extracting static sidebar metadata & HMR          |
+| Entry Point          | Key Exports                                                                                                    | Notes                                                                              |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `@embra/stage`       | `createStageApp`, `defineStage`, `createDefineStage`, `defineTool`, `ctrl`, `domRenderer`, `isStageDefinition` | Core runtime + DOM renderer (`embra/dom` `View`, native `Node`, `{ el, dispose }`) |
+| `@embra/stage/tools` | `themeTool`, `backgroundTool`, `dirTool`, `localeTool`, `viewportTool`                                         | Tree-shakable toolbar slot plugins                                                 |
+| `@embra/stage/react` | `defineStage`, `reactRenderer`, `createReactRenderer`, `ctrl`, `createDefineStage`                             | Optional peer deps: `react`, `react-dom` (`>=18`)                                  |
+| `@embra/stage/vite`  | `stagePlugin`                                                                                                  | Optional Vite plugin (`vite >=8`) extracting static sidebar metadata & HMR         |
 
 ## Core Model & Contracts
 
@@ -35,7 +35,7 @@ Control keys are strictly whitelisted against the active scene schema; non-defau
 
 ## Detailed Guides (Read Only What Applies)
 
-- **[DOM, `@embra/dom` & Custom Renderers](references/dom.md)** — Authoring `*.stage.ts` for `@embra/dom` (`*.view.ts`), native DOM, Web Components, stage/scene overrides, reactive `ctx.globals$` / `ctx.colorScheme$`, and `createDefineStage(renderer)`.
+- **[DOM, `embra/dom` & Custom Renderers](references/dom.md)** — Authoring `*.stage.ts` for `embra/dom` (`*.view.ts`), native DOM, Web Components, stage/scene overrides, reactive `ctx.globals$` / `ctx.colorScheme$`, and `createDefineStage(renderer)`.
 - **[React (`@embra/stage/react`)](references/react.md)** — Authoring `*.stage.tsx` in `"args"` mode, shared providers via `createReactRenderer` (`stages/define-stage.tsx`), and React leak-tracking semantics.
 - **[Workbench Setup & Toolbar](references/workbench.md)** — Bootstrapping `stages/`, `@embra/stage/vite` (`stagePlugin`), `createStageApp` options, `setup(ctx)`, `@embra/stage/tools` (`themeTool`, `backgroundTool`, `dirTool`, `localeTool`, `viewportTool`), `StageIcon`, and custom `defineTool`.
 - **[Browser Verification & Agent Handoff](references/verification.md)** — Running `?check=1` and `window.__EMBRA_STAGE__`, dev vs prod `leakTracking`, `?canvas=1` visual QA, and reproducing **Copy for Agent** reports.

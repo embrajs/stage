@@ -1,4 +1,4 @@
-import{C as e,E as t,_ as n,x as r}from"./index-BVquUbBB.js";var i=`
+import{C as e,T as t,_ as n,x as r}from"./index-B6FHAu1X.js";var i=`
 /* @embra/ui mechanical base layer (zero visual opinion, safe for custom design systems & Shadow DOM).
  * Never imported by JS — opt in via \`import "@embra/ui/base.css"\` (already included in \`@embra/ui/styles.css\`). */
 

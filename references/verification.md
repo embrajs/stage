@@ -28,11 +28,11 @@ Available in both Shell and Canvas windows (every method returns a `Promise`):
 
 ## `leakTracking` Semantics
 
-| `leakTracking`     | Meaning                                                                                                                                                          |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `"active"`         | Dev build + DOM / `@embra/dom` stage (`capabilities.scopeLeaks: true`). `unmount()` finalizes `leakCount` and root `ScopeSnapshot[]`.                            |
-| `"inactive"`       | Production build where `@embra/disposable/debug` is pruned. **Never treat production builds as leak verification — always verify leaks in dev (`vite stages`).** |
-| `"not-applicable"` | React or custom renderer with `scopeLeaks: false` (`leakCount: null`, `leaks: null`).                                                                            |
+| `leakTracking`     | Meaning                                                                                                                                              |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"active"`         | Dev build + DOM / `embra/dom` stage (`capabilities.scopeLeaks: true`). `unmount()` finalizes `leakCount` and root `LeakSnapshot[]`.                  |
+| `"inactive"`       | Production build where `embra/debug` is pruned. **Never treat production builds as leak verification — always verify leaks in dev (`vite stages`).** |
+| `"not-applicable"` | React or custom renderer with `scopeLeaks: false` (`leakCount: null`, `leaks: null`).                                                                |
 
 ## Choosing Browser Verification Mode
 

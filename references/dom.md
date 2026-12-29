@@ -1,20 +1,20 @@
-# DOM, `@embra/dom` & Custom Renderers
+# DOM, `embra/dom` & Custom Renderers
 
-`defineStage` exported from `@embra/stage` uses `domRenderer` (`mode: "controls"`, `capabilities: { scopeLeaks: true }`). It mounts any `@embra/dom` `View`, native DOM `Node` (including Web Components), or plain `{ el, dispose }` object.
+`defineStage` exported from `@embra/stage` uses `domRenderer` (`mode: "controls"`, `capabilities: { scopeLeaks: true }`). It mounts any `embra/dom` `View`, native DOM `Node` (including Web Components), or plain `{ el, dispose }` object.
 
 ## Scene Signatures
 
 - **Shorthand function** (no `controls`): `SceneName: (ctx) => MountTarget` — receives `(ctx)` directly (not `(_, ctx)`).
-- **Scene object**: `{ description?, controls?, layout?, viewport?, globals?, render: (controls, ctx) => MountTarget }` — `controls` are `@embra/reactivity` `Writable<T>` signals; `ctx.globals$` (`Readable<StageGlobals>`) and `ctx.colorScheme$` (`Readable<"light" | "dark">`) are reactive.
+- **Scene object**: `{ description?, controls?, layout?, viewport?, globals?, render: (controls, ctx) => MountTarget }` — `controls` are `embra` `Writable<T>` signals; `ctx.globals$` (`Readable<StageGlobals>`) and `ctx.colorScheme$` (`Readable<"light" | "dark">`) are reactive.
 
-## Idiomatic `@embra/dom` Stage
+## Idiomatic `embra/dom` Stage
 
-Follow Embra's file-naming convention (`*.view.ts` for `@embra/dom` view components). Keep per-stage config minimal — inherit `layout`, theme CSS, and `setup` from `stages/main.ts`:
+Follow Embra's file-naming convention (`*.view.ts` for `embra/dom` view components). Keep per-stage config minimal — inherit `layout`, theme CSS, and `setup` from `stages/main.ts`:
 
 ```ts
 // stages/button.stage.ts
-import { view } from "@embra/dom";
 import { ctrl, defineStage } from "@embra/stage";
+import { view } from "embra/dom";
 import { Button } from "../src/button.view";
 
 export default defineStage({
@@ -48,8 +48,8 @@ Override `layout`, `viewport`, or `globals` on a stage or scene only when that c
 
 ```ts
 // stages/shell/header.stage.ts
-import { derived } from "@embra/reactivity";
 import { defineStage } from "@embra/stage";
+import { derived } from "embra";
 import { AppShell } from "../src/app-shell.view";
 import { BrandMark } from "../src/brand-mark.view";
 
@@ -75,11 +75,11 @@ export default defineStage({
 ## Native DOM & Web Components
 
 - Static scenes can return any native `Node` (`HTMLElement`, custom element, `DocumentFragment`) directly.
-- When subscribing to `controls`, `ctx.globals$`, or DOM listeners without `@embra/dom`, return `{ el, dispose }` (or group cleanups with `scope()` from `@embra/disposable`) so `unmount()` removes every subscription cleanly under `LeakTracker`:
+- When subscribing to `controls`, `ctx.globals$`, or DOM listeners without `embra/dom`, return `{ el, dispose }` (or group cleanups with `scope()` from `embra`) so `unmount()` removes every subscription cleanly under `LeakTracker`:
 
 ```ts
-import { scope } from "@embra/disposable";
 import { ctrl, defineStage } from "@embra/stage";
+import { scope } from "embra";
 
 export default defineStage({
   title: "Components/Badge",
