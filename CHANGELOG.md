@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.0-rc.3](https://github.com/embrajs/stage/compare/v0.1.0-rc.2...v0.1.0-rc.3) (2026-12-29)
+
+### Features
+
+* **deps:** migrate to embra package ([1d620ab](https://github.com/embrajs/stage/commit/1d620aba46a5cc81822e14aab894a73947b761b7))
+* **deps:** update @embra/ui to rc.4 ([00ece98](https://github.com/embrajs/stage/commit/00ece9892fb3662083b0034beaa64f6d41a12bdb))
+
 ## [0.1.0-rc.2](https://github.com/embrajs/stage/compare/v0.1.0-rc.1...v0.1.0-rc.2) (2026-12-19)
 
 ### Features
