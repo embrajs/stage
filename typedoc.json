@@ -10,7 +10,7 @@
   "hideGenerator": true,
   "includeVersion": true,
   "navigationLinks": {
-    "Stages": "https://embrajs.github.io/stage/stages/"
+    "Stages": "https://embra.js.org/stage/stages/"
   },
   "out": "docs",
   "visibilityFilters": {}
